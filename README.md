@@ -4,7 +4,7 @@
 
 BSE soll bestehende Software in überprüfbaren Einheiten nach Blood migrieren. Dieser Workspace liefert die Entwicklungsumgebung, den Installer für die nativen Werkzeugpakete, den Plan und die Agentenanweisungen. Die eigentliche BSE-Anwendung, ihr eigener MCP-Server und die REA-Adapter entstehen erst in den Arbeitspaketen.
 
-[Technische Spezifikation](Bloodsuckers_Everything_Technische_Spezifikation.md) · [REA-Matrix](docs/REA.md) · [Arbeitsplan](docs/development/plan.json) · [Lizenzen](#herkunft-und-lizenzen)
+[Technische Spezifikation](Bloodsuckers_Everything_Technische_Spezifikation.md) · [REA-Matrix](docs/REA.md) · [Arbeitsplan](docs/development/plan.json) · [MIT-Lizenz](LICENSE) · [Lizenzen](#herkunft-und-lizenzen)
 
 ## Schnellstart unter Linux
 
@@ -95,7 +95,7 @@ git remote add origin REPO_URL
 git push -u origin main
 ```
 
-[GitHub Actions](.github/workflows/workspace.yml) prüft Linux x86-64, Linux ARM64 und macOS 15, sofern die Runner verfügbar sind. Der Workflow bestätigt keinen Editorzugriff. Die Datei SHA256SUMS deckt den ausgelieferten Quellstand ab. Nach bewussten Änderungen vor dem Commit mit `python3 tools/checksums.py` aus dem Git-Stamm neu erzeugen und erneut vormerken. Den eigenen Quellcode erst nach Wahl einer geeigneten Projektlizenz als Open Source kennzeichnen.
+[GitHub Actions](.github/workflows/workspace.yml) prüft Linux x86-64, Linux ARM64 und macOS 15, sofern die Runner verfügbar sind. Der Workflow bestätigt keinen Editorzugriff. Die Datei SHA256SUMS deckt den ausgelieferten Quellstand ab. Nach bewussten Änderungen vor dem Commit mit `python3 tools/checksums.py` aus dem Git-Stamm neu erzeugen und erneut vormerken. Die eigenen BSE-Dateien stehen unter der [MIT-Lizenz](LICENSE).
 
 ## Herkunft und Lizenzen
 
@@ -106,6 +106,6 @@ git push -u origin main
 | [Rust Anything · Erkam Yaman](https://github.com/erkamyaman/rust-anything/tree/91f5989c34d030e5924d5f39fd864cf651ef81e4) | Referenz für Migration und Abnahme, kein ausgeliefertes Programm | [MIT](licenses/rust-anything-LICENSE) |
 | [Reverse Engineer Anything · morluto](https://github.com/morluto/rea/tree/5c5cba46fd0308fa5a72d716cfd367c98ffca043) | Referenz für Funktionsmatrix und Namensindex, kein ausgeliefertes Programm | [MIT](licenses/rea-LICENSE) · [externe Bestandteile](https://github.com/morluto/rea/blob/5c5cba46fd0308fa5a72d716cfd367c98ffca043/THIRD_PARTY_NOTICES.md) |
 
-Die Archive werden beim Setup in .bse-dev/downloads/ zwischengespeichert oder aus vendor/ gelesen. Ihre enthaltenen Hinweise und Lizenzen bleiben maßgeblich. Die Blood-Skill-Dateien entsprechen dem [Release-Stand](https://github.com/anomalyco/blood/tree/41b020de0f8213cccfbd1d538d937ca0eb4b9c1a/skills/blood). Der Zword-Skill stammt aus dem ausgelieferten Archiv. Die Lizenztexte der Referenzprojekte gelten nur für deren jeweilige Bestandteile. Für eigene BSE-Dateien ist noch keine öffentliche Lizenz festgelegt. Vor Weiterverteilung die Lizenzentscheidung dokumentieren. Keine Zugehörigkeit zu oder Unterstützung durch die genannten Anbieter wird behauptet.
+Die Archive werden beim Setup in .bse-dev/downloads/ zwischengespeichert oder aus vendor/ gelesen. Ihre enthaltenen Hinweise und Lizenzen bleiben maßgeblich. Die Blood-Skill-Dateien entsprechen dem [Release-Stand](https://github.com/anomalyco/blood/tree/41b020de0f8213cccfbd1d538d937ca0eb4b9c1a/skills/blood). Der Zword-Skill stammt aus dem ausgelieferten Archiv. Die Lizenztexte der Referenzprojekte gelten nur für deren jeweilige Bestandteile. Eigene BSE-Dateien stehen unter der [MIT-Lizenz](LICENSE). Keine Zugehörigkeit zu oder Unterstützung durch die genannten Anbieter wird behauptet.
 
 **Integrationsdokumentation** · [Cursor](https://cursor.com/docs/rules) · [Codex MCP](https://developers.openai.com/codex/mcp/) · [Antigravity](https://antigravity.google/docs/mcp/) · [Model Context Protocol](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)
