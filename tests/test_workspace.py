@@ -43,7 +43,10 @@ for line in sys.stdin:
 """
   self.assertIn('bse_probe',rpc_probe([sys.executable,'-c',program],'bse_probe'))
  def test_docs(self):
-  for f in p.ROOT.rglob('*.json'):p.json.loads(f.read_text())
+  skip={'.bse-dev','.git','.zword'}
+  for f in p.ROOT.rglob('*.json'):
+   if skip.intersection(f.relative_to(p.ROOT).parts):continue
+   p.json.loads(f.read_text())
   for k,v in p.json.loads((p.ROOT/'docs/development/skills.lock.json').read_text()).items():self.assertEqual(p.sha(p.ROOT/k),v)
   self.assertEqual(len(p.json.loads((p.ROOT/'docs/development/rea-plan.json').read_text())),21)
  def test_restore(self):

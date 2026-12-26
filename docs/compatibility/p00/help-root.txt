@@ -1,0 +1,55 @@
+Rewrite TypeScript/JavaScript, Python, C, Go, Ruby, Java, Kotlin, PHP, C#, PowerShell or Swift apps in Rust, one verified piece at a time
+
+Usage: rust-anything <COMMAND>
+
+Commands:
+  analyze      1. Map a repository and write a ranked, ordered migration plan
+  bridge       2. Scaffold a Rust crate with bindings for one unit
+  coverage     Inspect recorded input variety, boundaries and gaps without executing the port
+  confidence   Summarize current replay, held-out checks, input coverage and mutation results
+  next         Diagnose the next migration step. Never executes the suggested command
+  mutate       Rebuild and replay deliberate changes to a trusted JS/TS N-API port in private copies
+  equiv        Compare the port with a reference port, for example an optimized one with the plain one it replaces, on recorded and new inputs in private copies. Says nothing about the original
+  contract     Validate a unit's recording and print its SHA-256. Use --check to test the built Rust bridge against that same contract independently, without accepted differences
+  refresh      2b. Regenerate the bindings and the language wrapper from the signatures in `port.rs`
+  record       3a. Record what the original's functions return on generated and given inputs
+  cases        What the recording holds: per function, its cases, how many threw, the errors thrown most and where the cases came from (generated, inputs, tests, fuzz, shadow). Read-only, except `--minimize --write`
+  build        3b. Build the crate's native module for its language (napi-rs `.node` or wasm-bindgen output for TS/JS, a PyO3 extension for Python, a shared library for the others) or, with `--profile android`, the JNI library for Android ABIs into `jniLibs/`
+  diff         3c. Replay recorded cases against the Rust module
+  bench        3d. Time the recorded cases on the original and on Rust, bridge included, with the port alone and the crossing apart, and the machine's load and Node version
+  fuzz         3e. Run fresh inputs from a new seed through the original and the port and report where they differ: what the recorded cases did not cover
+  explore      Explore every state a class of the original reaches (TS/JS and Python): from the constructor, call every method on small shared arguments in every state found, breadth first, and list each state by its shortest call sequence, with its fields and how many transitions each method has. Reads `explore.json` in the crate for chosen arguments and bounds; changes nothing (`record` records every transition, followed by the calls that tell the state it reaches from the others)
+  profile      Run a real workload under the language's profiler and say what to port: hot functions, their callers, and loops to batch. `rust-anything profile <repo> -- node bench.mjs` (also `python3 x.py`, `go test -bench . ./pkg`, `java ...`, `ruby x.rb`). With `--hotpath`, time every function of a port instead: `rust-anything profile --hotpath <crate>`
+  worth-it     Is Rust worth it for this project? Run a real workload once and answer from the measured ceiling: "keep the original" when even porting all of the project's own code could not reach the target, otherwise which function is worth a closer look. `rust-anything worth-it . -- python3 bench.py`
+  projects     List the projects in one or more folders, to see where to look first: each one's language, how many units look portable, and the answer of a `worth-it` run you saved. It only reads: it runs no project code, writes nothing and sends nothing. `rust-anything projects ~/work`
+  go           The hot-path loop in one command: profile the workload, bridge the top portable function, record it, hand the port to an agent, then build, diff and gate it, and switch it on only when everything matches. `rust-anything go --agent claude -- python3 app.py`
+  enable       Switch a ported unit on: one marked block in the original source files rebinds its functions to the Rust module, for every caller (TS/JS, Python and PowerShell). `disable` removes it
+  disable      Switch a unit off: removes exactly the lines `enable` added, and refuses when that block was edited
+  report       Write a unit's result for a pull request or README: REPORT.md and card.svg with the recorded cases matched, the speedup from bench, the fallback rate and the machine, and from the last `gate` of this version what was checked and what is not known. Does not run the gate
+  clean        Remove the build cache every port and bridge shares (CARGO_TARGET_DIR when set, else rust-anything/target in your cache folder). Ports rebuild on their next build
+  shadow       4. Generate a drop-in module that runs the original and Rust side by side
+  gate         5. Check the definition of done for a port
+  selftest     Check the checking: plant deliberately wrong ports (and tamper with the recording) against a tiny built-in original in a scratch folder, and require `diff` or `gate` to refuse each one and to pass one correct port. Prints each planted bug and whether it was caught
+  package      6. Lay out installable packages and a CI workflow for every platform; never publishes
+  app          Record the whole app's behavior and replay any build against it (CLIs and servers)
+  mcp          Serve the porting steps as MCP tools over stdio
+  setup        Register rust-anything with your coding agents (Claude Code, Codex, Cursor, Gemini CLI, OpenCode): the MCP server and, where the agent reads skills, the workflow skill. Keeps your other settings; run it again any time
+  drift        Ask the original every recorded input again and show each answer that is different now: the input, the old answer, the new one, and which of the two the built port gives. Exits 1 when an answer changed or the original is unstable. It changes no file of the recording, so a recording that is out of date stays out of date. For a unit; `app drift` checks the recorded cases of a whole CLI or server
+  map          Map the port: every unit of the original, the crate that ports it, its cases and last diff and gate, its last switch from the audit log, the whole app's glue, and which recordings the original changed past since they were made. A gate known only from the audit log reads as not checked on this machine. Commit the map (`--write`) to see upstream changes in it
+  brief        One screen about a bridged unit, to read instead of its source: its exports with the original's and the port's signatures, its files, what stayed in the original, the recording (cases and throws per function, stale or not) and the last diff
+  explain      Answer from the docs in a few KB, instead of reading rust-anything's source: what each type draws as input, what `record --messages` costs, how values are encoded, a language's type table, what works for one language, a Rust migration check, the dev loop. With no topic, lists the topics
+  log          The audit log (rust/audit.jsonl): every enable, disable, app wire and app lift, each unit `go` switches on, and each gate result, oldest first, with the time, the version and the commit
+  obligations  List what the original offers, read from its source: exports, commands, flags, routes, environment variables and the places where it fails on purpose. A family that could not be listed in full says so, and only exports are ever called complete: commands, flags, routes and environment variables list what the detectors recognise, for a person to attest. Inventory only: the exit code is 0, except with `--check`. `obligations waive`, `obligations attest` and `obligations size` record a person's decisions
+  result       Read a part of a result that was too large to give whole: `analyze`, `obligations` and `obligations --check` with `--detail summary` or `auto` keep the complete result (7 days, in the user cache) and print its id as `delivery.result_id`. Prints JSON. `rust-anything result <id> --pointer /obligations --match family=flag`
+  doctor       Check the language runtimes, the agent setup and the MCP server, with the command that fixes each problem. Exits 1 when something required is missing
+  new          Start a new app in Rust, spec first: a binary crate with `spec/` (SPEC.md, cases the app must pass) and a `main` that fails them until the app is written. `rust-anything new my-tool`
+  spec         A new app's spec: the user approves its cases, and `check` says whether the app is done
+  rules        Show the port rules every agent prompt includes (rust/RULES.md), or add one: behavior the port must keep exactly, learned from a correction
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version
+
+Loop per unit: analyze -> bridge -> record -> port src/port.rs -> build -> diff -> shadow (skip for PHP, C#, PowerShell, and Swift) -> gate
+Only the slow part: go --agent claude -- <workload>, then enable/disable and report

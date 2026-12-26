@@ -1,0 +1,57 @@
+ok        cargo                   cargo 1.97.1 (c980f4866 2026-06-30)
+ok        node                    v26.7.0
+ok        python3                 Python 3.15.2 (/opt/homebrew/bin/python3)
+ok        cc                      Apple clang version 21.0.0 (clang-2100.1.1.101)
+ok        go                      go version go1.27.0 darwin/arm64
+outdated  ruby                    ruby 2.6.10p210 (2022-04-12 revision 67958) [universal.arm64e-darwin26]; rust-anything needs 3.0+; magnus/rb-sys extensions do not build on Ruby 2 (this is macOS's system Ruby) (optional)
+                                  fix: brew install ruby && export PATH="$(brew --prefix ruby)/bin:$PATH"
+ok        java                    openjdk version "21.0.13.0.2" 2026-10-22
+ok        javac                   javac 21.0.13.0.2
+missing   kotlinc                 `kotlinc` not found or did not run (optional)
+                                  fix: brew install kotlin
+ok        php                     PHP 8.5.12 (cli) (built: Oct 19 2026 17:02:46) (NTS) (FFI loaded)
+missing   dotnet                  `dotnet` not found or did not run (optional)
+                                  fix: brew install --cask dotnet-sdk
+missing   pwsh                    `pwsh` not found or did not run (optional)
+                                  fix: brew install powershell
+ok        swiftc                  Apple Swift version 6.3.2 (swiftlang-6.3.2.1.108 clang-2100.1.1.101)
+missing   wasm-bindgen            `wasm-bindgen` not found or did not run (optional)
+                                  fix: cargo install wasm-bindgen-cli --version <the crate's wasm-bindgen version> --locked
+ok        rustfmt, clippy         rustfmt and clippy installed
+ok        wasm32-unknown-unknown  wasm32-unknown-unknown installed
+missing   Android NDK             Android NDK not found: set ANDROID_NDK_HOME, pass `--ndk <path>`, or install one with `sdkmanager "ndk;28.0.13004108"` (optional)
+                                  fix: sdkmanager "ndk;28.0.13004108"  (or set ANDROID_NDK_HOME to an installed NDK)
+missing   Android Rust targets    not installed: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android (optional)
+                                  fix: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+ok        Android adb             Android Debug Bridge version 1.0.41
+missing   Android build-tools     Android SDK not found; set ANDROID_HOME; `record --profile android` on a device needs them (optional)
+                                  fix: sdkmanager "build-tools;35.0.0" "platforms;android-35"
+ok        jfr                     /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home/bin/jfr; `profile` reads Java recordings with it
+ok        mcp server              `/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything mcp` answered with 41 tools
+missing   mcp on PATH             `rust-anything` is not on PATH, so an MCP config that starts `rust-anything mcp` by name (the Claude Code plugin's `plugin/.mcp.json`, a cloud session's) cannot start the server (optional)
+                                  fix: npm install -g rust-anything  (or cargo install rust-anything; in a cloud environment, put it in the setup script). If it is installed, put its directory (cargo's bin, npm's global bin, or "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release") on the PATH the plugin runs with
+ok        sandbox                 /usr/bin/sandbox-exec; `record --sandbox` can run
+missing   claude CLI              `claude` not on PATH; `go --agent claude` needs it (optional)
+                                  fix: npm install -g @anthropic-ai/claude-code
+ok        codex CLI               /Users/m4cha/.local/bin/codex; `go --agent codex` runs it
+ok        test environment        nothing known to make rust-anything's own tests fail
+missing   Claude Code mcp         no `rust-anything` server in /Users/m4cha/.claude.json
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent claude
+missing   Claude Code skill       /Users/m4cha/.claude/skills/rust-anything/SKILL.md not installed
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent claude
+missing   Codex mcp               no `rust-anything` server in /Users/m4cha/.codex/config.toml
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent codex
+missing   Codex skill             /Users/m4cha/.codex/skills/rust-anything/SKILL.md not installed
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent codex
+missing   Cursor mcp              no `rust-anything` server in /Users/m4cha/.cursor/mcp.json
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent cursor
+missing   Cursor skill            /Users/m4cha/.cursor/skills/rust-anything/SKILL.md not installed
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent cursor
+missing   Gemini CLI mcp          no `rust-anything` server in /Users/m4cha/.gemini/settings.json
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent gemini
+missing   OpenCode mcp            no `rust-anything` server in /Users/m4cha/.config/opencode/opencode.json
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent opencode
+missing   OpenCode skill          /Users/m4cha/.config/opencode/skills/rust-anything/SKILL.md not installed
+                                  fix: "/Users/m4cha/Downloads/Bloodsuckers-Everything 2/.bse-dev/local/rust-anything/target/release/rust-anything" setup --agent opencode
+
+Something required is not in place: Claude Code mcp, Claude Code skill, Codex mcp, Codex skill, Cursor mcp, Cursor skill, Gemini CLI mcp, OpenCode mcp, OpenCode skill. Run the fix commands above.

@@ -1,0 +1,8 @@
+language               planted bug                               result       caught by
+TypeScript/JavaScript  hard-coded table of the recorded results  caught       gate: literals
+TypeScript/JavaScript  correct port (must pass)                  passed       gate passed
+
+TypeScript/JavaScript / hard-coded-table: literals: 62 recorded values are written into the port, and the original spells out none of them: "ns:key.path" (src/port.rs:7), "ns:key.path!" (src/port.rs:7), "a😀b😀c.leading" (src/port.rs:10), "a😀b😀c.leading!" (src/port.rs:10), "./x/**/*.jsonemoji 👍🏽 mix" (src/port.rs:11), 57 more
+
+1 caught, 0 not caught (known gaps), 0 NOT CAUGHT, 0 unexpected; correct port passed.
+Selftest passed.

@@ -1,0 +1,314 @@
+{
+  "revision": "91f5989c34d030e5924d5f39fd864cf651ef81e4",
+  "version": "rust-anything 6.4.0",
+  "commands": {
+    "(root)": {
+      "subcommands": [
+        "analyze",
+        "bridge",
+        "coverage",
+        "confidence",
+        "next",
+        "mutate",
+        "equiv",
+        "contract",
+        "refresh",
+        "record",
+        "cases",
+        "build",
+        "diff",
+        "bench",
+        "fuzz",
+        "explore",
+        "profile",
+        "worth-it",
+        "projects",
+        "go",
+        "enable",
+        "disable",
+        "report",
+        "clean",
+        "shadow",
+        "gate",
+        "selftest",
+        "package",
+        "app",
+        "mcp",
+        "setup",
+        "drift",
+        "map",
+        "brief",
+        "explain",
+        "log",
+        "obligations",
+        "result",
+        "doctor",
+        "new",
+        "spec",
+        "rules"
+      ],
+      "sha256": "20ab255bb7ebad028e033800ef00f7c0cdb8e8304d8f3d7b84694d8b203ee8d8"
+    },
+    "analyze": {
+      "subcommands": [],
+      "sha256": "e430b4fc2b9c0d07bfcf5ddabaeb4fed511d158f855a55dd976928603c103515"
+    },
+    "bridge": {
+      "subcommands": [],
+      "sha256": "1d215077681e3135d944475b94dfc41a13186a02e118c13a264a88cfc9aaabc1"
+    },
+    "coverage": {
+      "subcommands": [],
+      "sha256": "973208964322b6e83a75dddc73b9c735b320daa07d6b628ae34724c440a2dd5c"
+    },
+    "confidence": {
+      "subcommands": [],
+      "sha256": "a7d7bbc94d959a308287d1cfd95c1ac2db10be1b873e0be712bef277bd4fd3a2"
+    },
+    "next": {
+      "subcommands": [],
+      "sha256": "ef441a0efb85b7e11cbf3b9b2329310e322c8471798fcb8721cccdbc5792ae91"
+    },
+    "mutate": {
+      "subcommands": [],
+      "sha256": "6e4e642f64b4519b2692a935be51cb5eea7d2a3a9a0a48d6cf97d3e775093de5"
+    },
+    "equiv": {
+      "subcommands": [],
+      "sha256": "494796d47022ef6beb7aefec59490541bad02845cf6adb262176d968faeae960"
+    },
+    "contract": {
+      "subcommands": [],
+      "sha256": "d7b4fe7c9f52c13cfcf644b99933734b15b9b9910efc6c3cc5352d7622809619"
+    },
+    "refresh": {
+      "subcommands": [],
+      "sha256": "c618c93ef8823d7ae8e735331f84492b15668d791b1d5a761521c68f4c576276"
+    },
+    "record": {
+      "subcommands": [],
+      "sha256": "3dad462258dc820604595aa9fc5d6abb818d29069a0cff388a84ab4d8dd64667"
+    },
+    "cases": {
+      "subcommands": [],
+      "sha256": "e3b5557216561b780cd0c0ada532459bb780955988dfee7cc4e449eb0fdb6867"
+    },
+    "build": {
+      "subcommands": [],
+      "sha256": "37ac5b2d1835c0e2367e261c1b5db0f1624d6fc1b4c363b91dea8e61d3034720"
+    },
+    "diff": {
+      "subcommands": [],
+      "sha256": "f695c3ddaf8ab821aa488b212244b212f56f7639f6e2b6a5833e7db7b4ddad15"
+    },
+    "bench": {
+      "subcommands": [],
+      "sha256": "1071f707e81c62ca6cec110a66e4aea439a259b3e04c3fcc22563c1fadb68e02"
+    },
+    "fuzz": {
+      "subcommands": [],
+      "sha256": "17ece9cf317d5d29fde06344de0f7a7d879a28d38b977fbe796e97ef8eae9835"
+    },
+    "explore": {
+      "subcommands": [],
+      "sha256": "4ed87bcf5f0ebfea9349bee6e0e19afdc5171ccad06e196d3211b7146365bd4f"
+    },
+    "profile": {
+      "subcommands": [],
+      "sha256": "865cc871f92c9eb5afdc891969e4a65ad78d0d42cd8e4299320594fff75be8e4"
+    },
+    "worth-it": {
+      "subcommands": [],
+      "sha256": "a2812f2b6a5e6754b7bc41c856d1e72c43f0b42ff0ff0a679595e770cbce2078"
+    },
+    "projects": {
+      "subcommands": [],
+      "sha256": "eca26e71b0488756b8c289fe543b0ef2807aded58b78a478b11dbbdb38cf502c"
+    },
+    "go": {
+      "subcommands": [],
+      "sha256": "efb877ba71abb15894493256f5cfa45709c2e9c086c6855eca4c1b0d0a5b2dd0"
+    },
+    "enable": {
+      "subcommands": [],
+      "sha256": "9ca7877c78309b6f540fe320cc3e01dc66c555e323359eb2eeaac4c229996a6f"
+    },
+    "disable": {
+      "subcommands": [],
+      "sha256": "97f7170e0de8eeb41e30111881869dd9e30ebbd3d440d1a370e4a5e1dcf163d5"
+    },
+    "report": {
+      "subcommands": [],
+      "sha256": "4626c3ea88894ff7b86c0a329e4f5bb32b1dcd76fcd8d0c2bf9fc28778a1ac4d"
+    },
+    "clean": {
+      "subcommands": [],
+      "sha256": "432897ac0c30f88bf4c60f354f7441f2e2e427c1662fa804b2e799fadf942d78"
+    },
+    "shadow": {
+      "subcommands": [],
+      "sha256": "baeff3c271e30bb963b26d3816a236a73133eb368731c2e5afc08d07fbc3f110"
+    },
+    "gate": {
+      "subcommands": [],
+      "sha256": "c1aa0036802afe1315273b7aab1b896daa502a8c8dbddd82402118a58051f466"
+    },
+    "selftest": {
+      "subcommands": [],
+      "sha256": "37aa53ea4edc7f7d68d7ba42c8175b36c7352b07f76620fd72be971ae297ff8b"
+    },
+    "package": {
+      "subcommands": [],
+      "sha256": "b5e88ced47e839ca28b7659fd082b66c3ec4d41a84cb2ea9a31f8aa1134f837c"
+    },
+    "app": {
+      "subcommands": [
+        "record",
+        "replay",
+        "capture",
+        "inspect",
+        "client-check",
+        "shadow-replay",
+        "shadow",
+        "front-door",
+        "wire",
+        "lift",
+        "handoff",
+        "drift"
+      ],
+      "sha256": "9581555161171a8e8f40fef7b2fc3dfaaad4d40ad4f2790bded39d83b67358bc"
+    },
+    "app record": {
+      "subcommands": [],
+      "sha256": "b53d0d16e0769ef0a8030bfd15c0104f85aa15ef4bba0d9e5ae0c6fb2e493c2b"
+    },
+    "app replay": {
+      "subcommands": [],
+      "sha256": "85952cf10652725b5def83a5a63b676be3e150729e3c14580ae9d6b1062218e3"
+    },
+    "app capture": {
+      "subcommands": [],
+      "sha256": "5cf35e19f8e5c42127b462f3d69ae7978504e6a3af8ccb0e06e3622f497b9ae2"
+    },
+    "app inspect": {
+      "subcommands": [],
+      "sha256": "57b4919ed173a97fe3349f77a066696f7dab418594d218ed8309f2ec9aba01bb"
+    },
+    "app client-check": {
+      "subcommands": [],
+      "sha256": "dcc64361683e0c5fee3de1c4d79bbf9ece53b59fd9667da4c3f982baf1334464"
+    },
+    "app shadow-replay": {
+      "subcommands": [],
+      "sha256": "b3fc665ebf37fdcbf6e9f1b4b924a4fe06f397164e7c2362781211034cb82fa3"
+    },
+    "app shadow": {
+      "subcommands": [],
+      "sha256": "2c06c5aa76a9b4af895045fac0062bed5b4817dfc34f726aaf8185121c7c2d1a"
+    },
+    "app front-door": {
+      "subcommands": [],
+      "sha256": "fa462abd4a67f58aef878cb18f878d5feefebb1fd32bcac711cbfc893f59886f"
+    },
+    "app wire": {
+      "subcommands": [],
+      "sha256": "06ffdab373898b43b4bdf4dbc820a539cc53ab2f6d690c0f6fd218f2d0fccd33"
+    },
+    "app lift": {
+      "subcommands": [],
+      "sha256": "395d22f811c083626df96efaa5614195bb1d206a726ed149254ee65657b51f8b"
+    },
+    "app handoff": {
+      "subcommands": [],
+      "sha256": "c91d8273f174c3ea9a868f7404c17056b280fc48423ebcd30407e20ae8c2caeb"
+    },
+    "app drift": {
+      "subcommands": [],
+      "sha256": "5894109e8b37e1fee837a55f40f860d4355a08eeefe7d895b553d77fb4b3a766"
+    },
+    "mcp": {
+      "subcommands": [],
+      "sha256": "8ac4f35a604dab4bc6a45cd66d9748af12fe0669fc8979295d63a1ee9f3b7c35"
+    },
+    "setup": {
+      "subcommands": [],
+      "sha256": "ae87dd34ed643d72472a38447e017b3e90b576edeb458b586a51bf12822d6a8a"
+    },
+    "drift": {
+      "subcommands": [],
+      "sha256": "669fcdb30e9540125886862069482bdf6d4f5aa58893ef29c5f9b60ea9fb933c"
+    },
+    "map": {
+      "subcommands": [],
+      "sha256": "430c96d243ba8af67c9ca32d39cf961c35df21ef2e91aafbcccb298b124ad439"
+    },
+    "brief": {
+      "subcommands": [],
+      "sha256": "b6eb95fd608f8784a4c61abecbb3ffce7235f923db3da0ccbf5b34ba7cf5735e"
+    },
+    "explain": {
+      "subcommands": [],
+      "sha256": "4a730532046750c479bc7f44607bfcc81f377100cc42ef2587e534c6f25f42d9"
+    },
+    "log": {
+      "subcommands": [],
+      "sha256": "a944a1bd0ad1c6845203664abcb85b4c5304f0fdd8cc427a8f4bbc6d335b23bb"
+    },
+    "obligations": {
+      "subcommands": [
+        "waive",
+        "attest",
+        "size",
+        "fallbacks"
+      ],
+      "sha256": "eaaf58735df89ab81c87a4c43b36996b2b1bd29e145ce4a3087ff5dd7c7160aa"
+    },
+    "obligations waive": {
+      "subcommands": [],
+      "sha256": "818a1c7fb9946e75138e6663bd30c7bb4868558df93c53298cffadd8112b05f5"
+    },
+    "obligations attest": {
+      "subcommands": [],
+      "sha256": "dc9b2c81edb3a3ec6068e89e5221a566da3460496c7eeabe1d658cb781a56eb2"
+    },
+    "obligations size": {
+      "subcommands": [],
+      "sha256": "a054120c59562a3fc25b493162dc5e57cb0d5ec6e8e2f76510a43514e7b5d30f"
+    },
+    "obligations fallbacks": {
+      "subcommands": [],
+      "sha256": "dbe7d14d56c696fd2c86e86b5cf817e1ae9e2a2d8fa10cf7e41d6e2e4b9340a0"
+    },
+    "result": {
+      "subcommands": [],
+      "sha256": "12099c98fd1b28c1613f947a938f9f3c49bd4c70f88792ebd0e1ced26a04a0db"
+    },
+    "doctor": {
+      "subcommands": [],
+      "sha256": "79a83da9a77535612982d3fd2950d3896e608b112483b84d6e04cbc2b2d8a6a6"
+    },
+    "new": {
+      "subcommands": [],
+      "sha256": "abb4214293ffe9cc1a69b2666015cbe7faeefb395ecd6bc8751e43914571f2a9"
+    },
+    "spec": {
+      "subcommands": [
+        "approve",
+        "check"
+      ],
+      "sha256": "e22cb05d206cda0ec4d2823843ba9fc0f5cbc254b40519b7fc709941f4b9ac3d"
+    },
+    "spec approve": {
+      "subcommands": [],
+      "sha256": "1d084bec05b5a5846ebca37115a65b8aba6d60da5dc02396e57f0810c8fe7d4d"
+    },
+    "spec check": {
+      "subcommands": [],
+      "sha256": "0c58c883cac99f49960a9afa18fb3044071bce869f947c125b1f2c7ad445809e"
+    },
+    "rules": {
+      "subcommands": [],
+      "sha256": "96f726211eba79144f6ca0926af76f39b1817ff041fcfe7f77a19b74586f369d"
+    }
+  }
+}
