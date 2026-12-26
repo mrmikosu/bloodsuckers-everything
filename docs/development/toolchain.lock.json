@@ -1,0 +1,42 @@
+{
+  "blood": {
+    "darwin-arm64": {
+      "version": "v0.0.24",
+      "url": "https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-macos-arm64.tar.gz",
+      "sha256": "092cfc0b1a1b47b59e237d0ccf419a0c39ccc57e2f88b348fea947490574fac7"
+    },
+    "linux-arm64": {
+      "version": "v0.0.24",
+      "sha256": "668b100fa33ad18a6ecd06977bf758c0c24eccdcdf2ea8f813d37d83c7f483d9",
+      "url": "https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-linux-arm64.tar.gz"
+    },
+    "linux-x86_64": {
+      "version": "v0.0.24",
+      "sha256": "e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94",
+      "url": "https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-linux-x86_64.tar.gz"
+    }
+  },
+  "zword": {
+    "darwin-arm64": {
+      "version": "v0.2.5",
+      "url": "https://github.com/sai2fast/zword/releases/download/v0.2.5/zword-v0.2.5-aarch64-apple-darwin.tar.gz",
+      "sha256": "be095a1e6ee9e0220cc4798cc6e281562cf40120f0dddf8f93090127fb41c4cb"
+    },
+    "linux-arm64": {
+      "version": "v0.2.5",
+      "sha256": "77dfb61b38a12565730e562115a5029bff701066d9a419c15929f4558772b5d6",
+      "url": "https://github.com/sai2fast/zword/releases/download/v0.2.5/zword-v0.2.5-aarch64-unknown-linux-gnu.tar.gz"
+    },
+    "linux-x86_64": {
+      "version": "v0.2.5",
+      "sha256": "629ab21285400414a206c38cf0936c2ee6cacd3bc3f67350c75b5992e72218c9",
+      "url": "https://github.com/sai2fast/zword/releases/download/v0.2.5/zword-v0.2.5-x86_64-unknown-linux-gnu.tar.gz"
+    }
+  },
+  "rea": {
+    "revision": "5c5cba46fd0308fa5a72d716cfd367c98ffca043"
+  },
+  "rust-anything": {
+    "revision": "91f5989c34d030e5924d5f39fd864cf651ef81e4"
+  }
+}

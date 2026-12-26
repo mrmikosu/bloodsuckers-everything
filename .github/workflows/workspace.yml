@@ -1,0 +1,38 @@
+name: Workspace smoke tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify source files
+        run: shasum -a 256 -c SHA256SUMS
+      - name: Check host without simulating editor approval
+        shell: bash
+        run: |
+          bash start.sh codex --plan
+          rc=0
+          bash start.sh codex --apply || rc=$?
+          test "$rc" = 7
+          python3 - <<'PY'
+          import json
+          r=json.load(open('.bse-dev/evidence/codex.json'))
+          assert r['status']=='pending' and len(r['checks'])==8
+          assert all(v['status']=='pass' for v in r['checks'].values())
+          PY
+      - run: python3 -m unittest discover -s tests -v

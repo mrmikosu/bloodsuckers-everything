@@ -1,0 +1,5 @@
+---
+description: Bloodsuckers Everything – lokaler Entwicklungsablauf
+alwaysApply: true
+---
+Lies AGENTS.md und prompts/cursor.md. W00 ist Voraussetzung. Nutze die vorinstallierten Projekt-Skills. Die ausführbaren Werkzeuge liegen nach Setup in .bse-dev. Prüfe den tatsächlichen MCP-Aufruf.

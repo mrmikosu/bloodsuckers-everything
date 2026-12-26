@@ -1,0 +1,4 @@
+# Bloodsuckers Everything · 1.3
+Lies zuerst README.md. Vor Produktcode muss .bse-dev/evidence/<client>.json den aktuellen W00-Durchlauf bestätigen. Prüfe Host, Toolchain und tatsächlichen Client. Keine erfundenen Nachweise. Die Bestätigung erfolgt durch den Nutzer.
+Verwende .agents/skills und den passenden Startprompt aus prompts/. Beginne mit docs/development/plan.json und dem nächsten offenen Ticket. Lies nur relevante Teile der technischen Spezifikation. Nimm docs/REA.md als zusätzliche Abnahmematrix. Verwende ausschließlich eigene oder freigegebene Testdaten. Kein globaler MCP ohne Freigabe.
+Vendor-Archive und Original-Skills unverändert lassen. Kein automatischer Cloudwechsel. Ein lokaler Modellslot, eigene BLOOD_DB je Worktree. Erst Negativtest, dann kleine Änderung, positiver Test und Diff. Nach zwei identischen Fehlern Strategie prüfen. Speichere den nächsten Test und die Belege im lokalen Checkpoint. Kein Commit oder Push ohne Auftrag.

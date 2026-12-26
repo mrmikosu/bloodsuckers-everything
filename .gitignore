@@ -1,0 +1,16 @@
+.bse-dev/
+.bse/
+.DS_Store
+__pycache__/
+*.pyc
+.env
+.cursor/mcp.json
+.agents/mcp_config.json
+.codex/config.toml
+
+vendor/*.tar.gz
+*.deb
+*.zip
+.venv/
+
+.zword/

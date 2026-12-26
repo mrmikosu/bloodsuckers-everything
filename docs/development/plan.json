@@ -1,0 +1,177 @@
+[
+  {
+    "id": "W00",
+    "title": "W00 Workspace",
+    "requires": "keine",
+    "work": "Kapitel 26 ausführen, Client, Skills, Toolchain und lokale Proben dokumentieren",
+    "accept": "gültiger Vorprüfbericht, T31–T33"
+  },
+  {
+    "id": "P00",
+    "title": "P00 Referenz einfrieren",
+    "requires": "W00",
+    "work": "Rust-Anything-Revision festlegen, öffentliche CLI-Hilfe rekursiv erfassen, Dokumentation und Sprachmatrix abgleichen, Abweichungen kategorisieren",
+    "accept": "versionierte parity.json mit eigener Zeile je Operation, Sprache und Plattform, keine unklassifizierten Funktionen"
+  },
+  {
+    "id": "P01",
+    "title": "P01 Blood-Prototyp",
+    "requires": "W00",
+    "work": "Compiler fixieren, Hello-CLI kompilieren, JSONL, Dateizugriff, Prozessabbruch, SQLite und C-Export ausprobieren",
+    "accept": "Probeprotokoll auf macOS ARM64 und Linux x86-64, T20 und T29 als Regressionstests anlegen"
+  },
+  {
+    "id": "P02",
+    "title": "P02 Projektkern",
+    "requires": "P01",
+    "work": "Workspace, Registry, Fehlercodes, Konfiguration, init und doctor umsetzen",
+    "accept": "reproduzierbare Initialisierung, ungültige Konfiguration nennt das Feld"
+  },
+  {
+    "id": "P03",
+    "title": "P03 Zustand und Speicher",
+    "requires": "P02",
+    "work": "Tabellen, Objektablage, Eventjournal, Backup, Restore und Invalidierung implementieren",
+    "accept": "Crash-Test zwischen Datei und DB, T21, vollständige Wiederherstellung"
+  },
+  {
+    "id": "P04",
+    "title": "P04 Runner",
+    "requires": "P02",
+    "work": "isolierte Prozesse, Zeitlimits, Dateikopie, Umgang mit Ausgabe und Abbruch implementieren",
+    "accept": "Original bleibt unverändert, gesperrte Pfade und Netzwerk geprüft, T12"
+  },
+  {
+    "id": "P05",
+    "title": "P05 Erste Referenz",
+    "requires": "P03, P04",
+    "work": "Python- und CLI-Treiber, Vertrag, Aufnahme, Replay, Dateidiff, Fehlervergleich bauen",
+    "accept": "reproduzierbares gain-demo, T03, T05, T19"
+  },
+  {
+    "id": "P06",
+    "title": "P06 Erster Blood-Port",
+    "requires": "P05",
+    "work": "Prozessbrücke und Codegenerator für Signaturen, manueller Port, Build, Diff und Bericht",
+    "accept": "funktionierender Einzelport ohne Modell, fehlerhafter Kontrollport scheitert, T24"
+  },
+  {
+    "id": "P07",
+    "title": "P07 Analysegraph",
+    "requires": "P03",
+    "work": "Python-AST, Symbole, Pflichten, Graphsuche, Zyklen, Profil und Nutzenrechnung implementieren",
+    "accept": "deterministischer Plan, T01 und T16"
+  },
+  {
+    "id": "P08",
+    "title": "P08 Zword",
+    "requires": "P03, P04, P07",
+    "work": "eigenes kleines C-Testprogramm kompilieren, CLI- und MCP-Proben, Lookup, Paging, Teilbefunde und Resume umsetzen",
+    "accept": "Vergleich mit bekannten Symbolen und Referenzfunktion, T02 und T27"
+  },
+  {
+    "id": "P09",
+    "title": "P09 Verifikation",
+    "requires": "P06, P07",
+    "work": "verdeckte Partition, Generator, Minimierung, Mutationen, Vertragscheck und unabhängige Gates implementieren",
+    "accept": "T03–T05, T19 und T24, Pflichtkontrollen werden erkannt"
+  },
+  {
+    "id": "P10",
+    "title": "P10 Agentenprotokoll",
+    "requires": "P02, P06",
+    "work": "JSON-Schemas, manuellen Export, exec-, lokalen und API-Adapter mit simuliertem Anbieter bauen",
+    "accept": "identische Aufgaben über verschiedene Wege, T17 und T26"
+  },
+  {
+    "id": "P11",
+    "title": "P11 Budget und Kontext",
+    "requires": "P03, P07, P10",
+    "work": "Kontextselektion, Cache, Reservierungen, Abrechnung und Datenschutzprofile bauen",
+    "accept": "T08, T13, T21, T23, keine versteckten Fälle in Kontextpaketen"
+  },
+  {
+    "id": "P12",
+    "title": "P12 Einzelagent",
+    "requires": "P09–P11, P08 bei Binärprojekten",
+    "work": "Zustandsautomat, Fehlerfingerabdruck, Retry, Checkpoint, Pause und Resume verbinden",
+    "accept": "bewusst fehlerhafter Erstversuch wird korrigiert, stagnierender Auftrag stoppt"
+  },
+  {
+    "id": "P13",
+    "title": "P13 Schwarm",
+    "requires": "P12",
+    "work": "Leasing, Epochen, Worktrees, Pfadsperren, Ressourcenlimits und Integrationsjournal ergänzen",
+    "accept": "T08–T11 und T23 mit mindestens vier simulierten Workern"
+  },
+  {
+    "id": "P14",
+    "title": "P14 CLI-Gesamtmigration",
+    "requires": "P09, P13",
+    "work": "Front Door, Routing, Aktivierung, Drift, Handoff, Rollback und isoliertes Lift bauen",
+    "accept": "T06, T07, T14, T18, T25 und T30"
+  },
+  {
+    "id": "P15",
+    "title": "P15 HTTP-Gesamtmigration",
+    "requires": "P14",
+    "work": "lokalen Testserver, bereinigte Aufnahme, Replay, lesendes Shadowing und Clientpläne implementieren",
+    "accept": "T15, Schreibvorgang nur einmal, Fehler bei falscher Abhängigkeitsreihenfolge"
+  },
+  {
+    "id": "P16",
+    "title": "P16 Brücken I",
+    "requires": "P06, P09",
+    "work": "Python-ABI, C, JS und TS einschließlich Node-API, Klassen, asynchroner Fälle und Batch implementieren",
+    "accept": "pro Kombination korrekter und defekter Port, ABI- und Roundtrip-Prüfung"
+  },
+  {
+    "id": "P17",
+    "title": "P17 Brücken II",
+    "requires": "P16",
+    "work": "Go, Ruby, Java und Kotlin mit sprachspezifischen Testtreibern, Batch und Paketgrenzen anbinden",
+    "accept": "Referenzfälle, Fehlertypen, Batch und Abhängigkeitsauflösung je Sprache"
+  },
+  {
+    "id": "P18",
+    "title": "P18 Brücken III",
+    "requires": "P16",
+    "work": "PHP, C#, PowerShell und Swift einschließlich optionaler Parameter und Fehlerfälle aufbauen",
+    "accept": "plattformspezifische CI-Nachweise und Abgleich mit P00"
+  },
+  {
+    "id": "P19",
+    "title": "P19 MCP und Bedienung",
+    "requires": "P10, P12",
+    "work": "generierte Tools, Ressourcen, Rechte, Pagination, Setup, Diagnose und Ereignisse verbinden",
+    "accept": "T17, T22 und T27 mit externem Client und simuliertem Adapter"
+  },
+  {
+    "id": "P20",
+    "title": "P20 Import und Sonderfälle",
+    "requires": "P14, P19",
+    "work": "bestehende Ports, neue CLI-Verträge, manuelle Entscheidungen, Audit und Datenexport vervollständigen",
+    "accept": "T28, bestehende Quellen unverändert, Sollfälle nur nach Freigabe"
+  },
+  {
+    "id": "P21",
+    "title": "P21 Leistungsprüfung",
+    "requires": "P13, P15–P20",
+    "work": "gepaarte Benchmarks, Kostenvergleich, Token-Ablation, kalte und warme Läufe, Statusmatrix erzeugen",
+    "accept": "Rohdaten und reproduzierbare Auswertung nach Kapitel 18–20"
+  },
+  {
+    "id": "P22",
+    "title": "P22 Freigabe",
+    "requires": "W00, P00–P21",
+    "work": "Plattformmatrix schließen, Installations- und Upgradeprüfung, Restore, Offline-Lauf und Lizenzinventar durchführen",
+    "accept": "alle anwendbaren Pflichtprüfungen bestanden, bekannte Lücken veröffentlicht"
+  },
+  {
+    "id": "P23",
+    "title": "P23 Command Center",
+    "requires": "P19",
+    "work": "optional Statusansicht, Gate-Details, Kosten, Befundnavigation und Laufsteuerung",
+    "accept": "UI und CLI zeigen identische Zustände, keine zusätzlichen Rechte"
+  }
+]

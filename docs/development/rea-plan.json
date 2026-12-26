@@ -1,0 +1,170 @@
+[
+  {
+    "family": "direct",
+    "id": "R01",
+    "backend": "Zword",
+    "scope": "Symbol- und Funktionsinventar, Pseudocode, Instruktionen, Querverweise, Kommentare und Aliasnamen in lokaler Overlay-Datei",
+    "test": "Eigene C-Fixture mit zwei Symbolen, Alias bleibt nach Reload erhalten",
+    "status": "planned"
+  },
+  {
+    "family": "enhanced",
+    "id": "R02",
+    "backend": "Zword + Graph",
+    "scope": "Aufrufpfade, Typbefunde, Funktionsvergleich, Batchanalyse, Dispatch-Metadaten, Konfidenz und unbekannte Grenzen",
+    "test": "Zwei Builds paaren, mehrdeutige Zuordnung bleibt offen",
+    "status": "planned"
+  },
+  {
+    "family": "native",
+    "id": "R03",
+    "backend": "Zword + Import",
+    "scope": "Mach-O, PE, ELF, Sektionen, Debug-Metadaten, Initialisierung, Symbolabgleich, native UI-Aufzeichnungen und Laufzeitbelege",
+    "test": "Eigenes Mach-O mit und ohne Symbole, richtige Slice und Adressräume",
+    "status": "planned"
+  },
+  {
+    "family": "artifact",
+    "id": "R04",
+    "backend": "Parser",
+    "scope": "Container, Ressourcen, Desktop-Bundles, Manifest- und Builddaten, Herkunft, Formatvergleich, Versionen und Nebenartefakte",
+    "test": "Verschachteltes Paket erkennt Objekte ohne Ausführung und begrenzt Entpackgröße",
+    "status": "planned"
+  },
+  {
+    "family": "managed",
+    "id": "R05",
+    "backend": "Parser",
+    "scope": ".NET-Metadaten, IL, Typen, Abhängigkeiten, BAML, Protobuf, Feature-Inventar, gespeicherte .NET-Traces",
+    "test": "Bekannte Assembly liefert erwartete Signaturen und Ressourcen",
+    "status": "planned"
+  },
+  {
+    "family": "firmware",
+    "id": "R06",
+    "backend": "Parser",
+    "scope": "Offline-Inventar freigegebener Firmwareabbilder, Regionen, Dateisystemzuordnung und Provenienz",
+    "test": "Testabbild mit abgeschnittener Region liefert partial",
+    "status": "planned"
+  },
+  {
+    "family": "uefi",
+    "id": "R07",
+    "backend": "Parser",
+    "scope": "UEFI-Volumes, Dateiköpfe, Abschnitte und Hierarchie",
+    "test": "Synthetische verschachtelte Abschnitte mit konsistenten Offsets",
+    "status": "planned"
+  },
+  {
+    "family": "android",
+    "id": "R08",
+    "backend": "Parser",
+    "scope": "APK-Inventar, Manifest, Klassen, DEX-Methoden, Ressourcen und native Bibliotheken",
+    "test": "Test-APK ordnet Methoden und Ressourcen richtig zu",
+    "status": "planned"
+  },
+  {
+    "family": "pcap",
+    "id": "R09",
+    "backend": "Import",
+    "scope": "Bereinigte Testmitschnitte, Zeitachsen, Flüsse und Zuordnung zu Anwendungsfällen",
+    "test": "Trace mit Lücke weist unvollständigen Fluss aus",
+    "status": "planned"
+  },
+  {
+    "family": "flutter",
+    "id": "R10",
+    "backend": "Parser",
+    "scope": "Flutter-Assets, Paketmerkmale, Dart-Artefakte und Buildvarianten",
+    "test": "Zwei eigene Builds unterscheiden geänderte Assets",
+    "status": "planned"
+  },
+  {
+    "family": "frida",
+    "id": "R11",
+    "backend": "Import",
+    "scope": "Bereits aufgezeichnete Ereignisse eigener Testprogramme und statische Korrelation",
+    "test": "Geordnete Ereignisse einem Build zuordnen, Zeitkonflikte markieren",
+    "status": "planned"
+  },
+  {
+    "family": "apktool",
+    "id": "R12",
+    "backend": "Parser",
+    "scope": "Vorhandene dekodierte Ressourcen, XML, Zuordnung und Vergleich mit Paketbestand",
+    "test": "Manifest-Reihenfolge ohne semantische Änderung bleibt gleich",
+    "status": "planned"
+  },
+  {
+    "family": "jvm",
+    "id": "R13",
+    "backend": "Parser",
+    "scope": "JAR, Klassen, Methoden, Felder, Bytecode-Verweise und Debug-Informationen",
+    "test": "Testklasse trennt überladene Methoden",
+    "status": "planned"
+  },
+  {
+    "family": "jeb",
+    "id": "R14",
+    "backend": "Import",
+    "scope": "Vorhandene exportierte JVM- und Android-Befunde mit externen IDs erhalten",
+    "test": "Zweiter Import bleibt idempotent, keine JEB-Installation",
+    "status": "planned"
+  },
+  {
+    "family": "adb",
+    "id": "R15",
+    "backend": "Import",
+    "scope": "Eigene Emulator-Testberichte, App-Status, UI-Snapshots, bereinigte Logs",
+    "test": "Snapshot einer Testsitzung mit gleicher App-Version verbinden",
+    "status": "planned"
+  },
+  {
+    "family": "browser",
+    "id": "R16",
+    "backend": "Replay",
+    "scope": "Lokale HTML-, DOM-, HAR- und Playwright-Snapshots, Szenarien, Navigation und sichtbare Zustände",
+    "test": "Offline-Szenario unterscheidet geänderten Antwortinhalt trotz Status 200",
+    "status": "planned"
+  },
+  {
+    "family": "electron",
+    "id": "R17",
+    "backend": "Parser",
+    "scope": "ASAR-Inventar, Main-, Preload- und Renderer-Module, Assets und IPC-Verträge",
+    "test": "Fixture bildet zwei IPC-Endpunkte und Zuordnung ab",
+    "status": "planned"
+  },
+  {
+    "family": "javascript-runtime",
+    "id": "R18",
+    "backend": "Import",
+    "scope": "Protokollierte JavaScript-Ereignisse, Modulauflösung, Source Maps und Ereigniskorrelation",
+    "test": "Bundlestelle auf Ursprungsmodul zurückführen",
+    "status": "planned"
+  },
+  {
+    "family": "application",
+    "id": "R19",
+    "backend": "BSE Core",
+    "scope": "Analyseoptionen, Umgebungsdiagnose, Desktop-Builds, JS-Bundles, Modulgraph, Wiederherstellungsplan, Vergleich von Funktionen und Verhalten",
+    "test": "Profilwechsel invalidiert ausschließlich abhängige Befunde",
+    "status": "planned"
+  },
+  {
+    "family": "session",
+    "id": "R20",
+    "backend": "BSE Core",
+    "scope": "Öffnen, Schließen, Speichern, Reset, Evidence-Bundles, Suche, Vergleich, offene Fragen, Abbruch, Fortschritt und Wiederaufnahme",
+    "test": "Abbruch während Import lässt altes Bundle konsistent",
+    "status": "planned"
+  },
+  {
+    "family": "views",
+    "id": "R21",
+    "backend": "BSE Core",
+    "scope": "Paginierte Kurz- und Detailansichten über unveränderliche Evidence-IDs, Export und kompakte Schemata",
+    "test": "Zwei Seiten ohne Duplikate, veralteter Cursor scheitert",
+    "status": "planned"
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "bse-zword-dev": {
+      "command": "<WORKSPACE>/.bse-dev/zword/zword-mcp",
+      "args": [
+        "--store",
+        "<WORKSPACE>/.bse-dev/zstore",
+        "--import-root",
+        "<WORKSPACE>/.bse-dev/fixtures"
+      ]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "W00": [
+    "git",
+    "sqlite",
+    "skills",
+    "config",
+    "clang",
+    "blood",
+    "native",
+    "mcp",
+    "manual_client_attestation"
+  ],
+  "P00": [
+    "Rust Anything reference"
+  ],
+  "P04": [
+    "isolation"
+  ],
+  "P10": [
+    "agent adapter"
+  ],
+  "P19": [
+    "BSE MCP"
+  ]
+}
