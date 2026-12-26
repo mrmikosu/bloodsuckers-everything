@@ -1,0 +1,40 @@
+namespace p01
+
+@derive(sql.Row)
+struct Item { name: str, n: i64 }
+
+@derive(sql.Row)
+struct Hit { body: str }
+
+priv fn rollback_kept_first_row() -> bool needs { sql.Db } fails { sql.Error } {
+    sql.exec_script("CREATE TABLE items(name TEXT, n INTEGER)")?
+    let _ = sql.exec("INSERT INTO items(name, n) VALUES(?, ?)", [sql.text("a"), sql.int(1)])?
+    let failed = try {
+        sql.tx_write({ mut tx => {
+            let _ = tx.exec(sql.unsafe_raw("INSERT INTO items(name, n) VALUES('b', 2)"))?
+            fail sql.Error.Internal
+        }})?
+        false
+    } catch {
+        sql.Error.Internal => true,
+        _ => ?,
+    }
+    let rows = sql.query_as<Item>("SELECT name, n FROM items", [])?
+    failed && rows.len() == 1 && rows[0].name == "a"
+}
+
+test "sqlite rollback" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        assert rollback_kept_first_row()?
+    }
+}
+
+test "sqlite fts" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        sql.exec_script("CREATE VIRTUAL TABLE docs USING fts5(body)")?
+        let _ = sql.exec("INSERT INTO docs(body) VALUES(?)", [sql.text("probe token")])?
+        let hits = sql.query_as<Hit>("SELECT body FROM docs WHERE docs MATCH ?", [sql.text("probe")])?
+        assert hits.len() == 1
+        assert hits[0].body == "probe token"
+    }
+}

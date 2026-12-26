@@ -79,7 +79,7 @@ def render(client,old):
  return json.dumps(doc,indent=2,ensure_ascii=False)+'\n'
 def configure(c,apply,restore=None):
  p=ROOT/CLIENTS[c]
- if p.is_symlink() or not p.resolve().is_relative_to(ROOT):raise ValueError('Unsicherer Zielpfad')
+ if p.is_symlink() or not p.resolve().is_relative_to(ROOT.resolve()):raise ValueError('Unsicherer Zielpfad')
  old=p.read_text() if p.exists() else ''
  if restore:
   if not restore.isalnum():raise ValueError('Backup-ID')

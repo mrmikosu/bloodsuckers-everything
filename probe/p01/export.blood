@@ -1,0 +1,16 @@
+namespace p01
+
+@export("bse_invoke_blood")
+pub fn bse_invoke_blood(input: [u8], mut output: [u8], mut required: [u64]) -> i32 {
+    if required.len() < 1 {
+        return 3
+    }
+    required[0] = input.len()
+    if output.len() < input.len() {
+        return 1
+    }
+    for i in 0..input.len() {
+        output[i] = input[i]
+    }
+    0
+}

@@ -1,0 +1,13 @@
+Package {
+    name: "p01"
+    version: "0.1.0"
+    entry: "p01.main"
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+    grants: [
+        Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }
+    ]
+    ffi: Ffi { symbols: ["bse_invoke_blood"] }
+}

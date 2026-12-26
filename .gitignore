@@ -14,3 +14,8 @@ vendor/*.tar.gz
 .venv/
 
 .zword/
+.blood/
+**/.blood/
+probe/p01/p01.h
+*.dylib
+*.so
