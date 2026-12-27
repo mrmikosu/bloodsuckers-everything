@@ -21,6 +21,9 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "doctor", right: .Admin, summary: "Probe the runtime, toolchain, and project configuration" },
         Op { name: "object", right: .Write, summary: "Import file content into the immutable object store" },
         Op { name: "log", right: .Read, summary: "Read reconstructed audit events" },
+        Op { name: "cache", right: .Write, summary: "Read or write adapter-scoped cache entries" },
+        Op { name: "backup", right: .Admin, summary: "Copy the project database, objects and cache" },
+        Op { name: "restore", right: .Admin, summary: "Restore the project store from a backup" },
     ]
 }
 

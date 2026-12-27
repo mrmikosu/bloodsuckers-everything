@@ -205,6 +205,60 @@ class P03(unittest.TestCase):
             self.assertIn("STORE_ERROR", proc.stdout)
             self.assertIn(digest, proc.stdout)
 
+    def test_changed_adapter_invalidates_cache_for_identical_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "gain-demo"
+            self.assertEqual(self.run_bse("init", str(project)).returncode, 0)
+            source = Path(tmp) / "gain.py"
+            source.write_text("def gain(x):\n    return x\n")
+            stored = self.run_bse(
+                "--project", str(project), "cache", "put", "--adapter", "python-1", str(source)
+            )
+            self.assertEqual(stored.returncode, 0, stored.stdout)
+            hit = self.run_bse(
+                "--project", str(project), "cache", "get", "--adapter", "python-1", str(source)
+            )
+            self.assertEqual(hit.returncode, 0, hit.stdout)
+            self.assertIn("hit", hit.stdout)
+            miss = self.run_bse(
+                "--project", str(project), "cache", "get", "--adapter", "python-2", str(source)
+            )
+            self.assertEqual(miss.returncode, 0, miss.stdout)
+            self.assertIn("miss", miss.stdout)
+            still = self.run_bse(
+                "--project", str(project), "cache", "get", "--adapter", "python-1", str(source)
+            )
+            self.assertEqual(still.returncode, 0, still.stdout)
+            self.assertIn("hit", still.stdout)
+
+    def test_backup_restore_recovers_objects_and_journal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "gain-demo"
+            self.assertEqual(self.run_bse("init", str(project)).returncode, 0)
+            source = Path(tmp) / "payload.bin"
+            payload = b"restore-me\n"
+            source.write_bytes(payload)
+            digest = hashlib.sha256(payload).hexdigest()
+            put = self.run_bse("--project", str(project), "object", "put", str(source))
+            self.assertEqual(put.returncode, 0, put.stdout)
+            backup = Path(tmp) / "backup"
+            made = self.run_bse("--project", str(project), "backup", str(backup))
+            self.assertEqual(made.returncode, 0, made.stdout)
+            stored = project / ".bse" / "objects" / digest[:2] / digest
+            stored.unlink()
+            (project / ".bse" / "state.sqlite").unlink()
+            broken = self.run_bse("--project", str(project), "doctor")
+            self.assertNotEqual(broken.returncode, 0, broken.stdout)
+            restored = self.run_bse("--project", str(project), "restore", str(backup))
+            self.assertEqual(restored.returncode, 0, restored.stdout)
+            self.assertTrue(stored.is_file())
+            self.assertEqual(stored.read_bytes(), payload)
+            log = self.run_bse("--project", str(project), "--format", "jsonl", "log")
+            self.assertEqual(log.returncode, 0, log.stdout)
+            self.assertIn(digest, log.stdout)
+            doctor = self.run_bse("--project", str(project), "doctor")
+            self.assertEqual(doctor.returncode, 0, doctor.stdout)
+
     def test_missing_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp) / "gain-demo"

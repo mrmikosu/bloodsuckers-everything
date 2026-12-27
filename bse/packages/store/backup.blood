@@ -1,0 +1,73 @@
+namespace store
+
+priv fn copy_file(from: str, to: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        let _ = std.sys.Fs.copy_file(from, to)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, from, "file could not be copied"),
+    }
+}
+
+priv fn copy_tree(from: str, to: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        if !std.sys.Fs.exists(from)? {
+            return
+        }
+        std.sys.Fs.make_dir_all(to)?
+        for entry in std.sys.Fs.list(from)? {
+            let src = std.path.join(from, entry.name)
+            let dst = std.path.join(to, entry.name)
+            if entry.kind is .Dir {
+                copy_tree(src, dst)?
+            } else if entry.kind is .File {
+                copy_file(src, dst)?
+            }
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, from, "directory could not be copied"),
+    }
+}
+
+priv fn copy_sqlite(private: str, dest: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    let names = ["state.sqlite", "state.sqlite-wal", "state.sqlite-shm"]
+    for name in names {
+        let src = std.path.join(private, name)
+        try {
+            if std.sys.Fs.exists(src)? {
+                copy_file(src, std.path.join(dest, name))?
+            }
+        } catch {
+            core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, src, "database file could not be inspected"),
+        }
+    }
+}
+
+/// Copy the project database, objects and cache into a backup directory.
+pub fn backup_store(private: str, dest: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        std.sys.Fs.make_dir_all(dest)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dest, "backup directory could not be created"),
+    }
+    copy_sqlite(private, dest)?
+    copy_tree(std.path.join(private, "objects"), std.path.join(dest, "objects"))?
+    copy_tree(std.path.join(private, "cache"), std.path.join(dest, "cache"))?
+}
+
+/// Restore a previously written backup into the project private directory.
+pub fn restore_store(private: str, src: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        if !std.sys.Fs.exists(std.path.join(src, "state.sqlite"))? {
+            fail core.Fault.field(.StoreError, src, "backup database is missing")
+        }
+        std.sys.Fs.make_dir_all(private)?
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, src, "backup could not be read"),
+    }
+    copy_sqlite(src, private)?
+    copy_tree(std.path.join(src, "objects"), std.path.join(private, "objects"))?
+    copy_tree(std.path.join(src, "cache"), std.path.join(private, "cache"))?
+}

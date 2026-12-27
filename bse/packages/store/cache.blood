@@ -1,0 +1,67 @@
+namespace store
+
+priv fn adapter_ok(adapter: str) -> bool {
+    if adapter.is_empty() {
+        return false
+    }
+    for i in 0..adapter.len() {
+        let b = adapter.byte(i)
+        let ok = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45 || b == 46 || b == 95
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+priv fn cache_path(cache_root: str, adapter: str, digest: str) -> str {
+    std.path.join(cache_root, std.path.join(adapter, digest))
+}
+
+priv fn source_digest(path: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let bytes = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "cache source could not be read"),
+    }
+    digest_bytes(bytes)?
+}
+
+/// Record a cache entry for one adapter revision and source file.
+pub fn cache_put(cache_root: str, adapter: str, path: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if !adapter_ok(adapter) {
+        fail core.Fault.field(.InvalidInput, "adapter", "adapter revision contains unsupported characters")
+    }
+    let digest = source_digest(path)?
+    let dest = cache_path(cache_root, adapter, digest)
+    let parent = try {
+        std.path.parent(dest)?
+    } catch {
+        NotFound => fail core.Fault.field(.StoreError, dest, "cache path has no parent"),
+    }
+    try {
+        std.sys.Fs.make_dir_all(parent)?
+        std.sys.Fs.write_durable(dest, std.bytes.of_str(digest), .Stable)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dest, "cache entry could not be written"),
+    }
+    digest
+}
+
+/// Look up a cache entry. A changed adapter misses even when the source is identical.
+pub fn cache_get(cache_root: str, adapter: str, path: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if !adapter_ok(adapter) {
+        fail core.Fault.field(.InvalidInput, "adapter", "adapter revision contains unsupported characters")
+    }
+    let digest = source_digest(path)?
+    let dest = cache_path(cache_root, adapter, digest)
+    try {
+        if std.sys.Fs.exists(dest)? {
+            "hit $digest"
+        } else {
+            "miss $digest"
+        }
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dest, "cache entry could not be read"),
+    }
+}

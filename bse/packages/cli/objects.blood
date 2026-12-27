@@ -54,6 +54,48 @@ pub fn read_log(project: str, after: i64) -> str needs { std.sys.Fs, std.sys.Clo
     }
 }
 
+priv fn parse_adapter_file(args: Vec<str>) -> (str, str) fails { core.Fault } {
+    if args.len() == 3 && args[0] == "--adapter" {
+        (args[1].clone(), args[2].clone())
+    } else {
+        fail core.Fault.field(.InvalidInput, "cache", "cache requires --adapter REV FILE")
+    }
+}
+
+/// Record or look up an adapter-scoped cache entry.
+pub fn run_cache(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if args.is_empty() || (args[0] != "put" && args[0] != "get") {
+        fail core.Fault.field(.InvalidInput, "cache", "cache requires put or get")
+    }
+    let (adapter, path) = parse_adapter_file(args.slice(1, args.len()))?
+    let cache_root = join(join(project, ".bse"), "cache")
+    if args[0] == "put" {
+        store.cache_put(cache_root, adapter, path)?
+    } else {
+        store.cache_get(cache_root, adapter, path)?
+    }
+}
+
+/// Write a consistent backup of the project store.
+pub fn backup_project(project: str, dest: str) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if dest.is_empty() {
+        fail core.Fault.field(.InvalidInput, "PATH", "backup requires a destination")
+    }
+    check_store(project)?
+    store.backup_store(join(project, ".bse"), dest)?
+    "backed up $project"
+}
+
+/// Restore a project store from a backup directory.
+pub fn restore_project(project: str, src: str) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if src.is_empty() {
+        fail core.Fault.field(.InvalidInput, "PATH", "restore requires a backup path")
+    }
+    store.restore_store(join(project, ".bse"), src)?
+    check_store(project)?
+    "restored $project"
+}
+
 /// Check that every booked object is present and matches its digest.
 pub fn check_store(project: str) -> () needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
     let (db, objects) = open_project_store(project)?

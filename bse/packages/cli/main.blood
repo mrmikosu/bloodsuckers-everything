@@ -216,6 +216,27 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
             }
             let after = parse_after(opt.args)?
             emit(read_log(project, after)?)
+        } else if op.name == "cache" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "cache requires a project")
+            }
+            emit(run_cache(project, opt.args)?)
+        } else if op.name == "backup" {
+            if opt.args.is_empty() {
+                fail core.Fault.field(.InvalidInput, "PATH", "backup requires a destination")
+            }
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "backup requires a project")
+            }
+            emit(backup_project(project, opt.args[0])?)
+        } else if op.name == "restore" {
+            if opt.args.is_empty() {
+                fail core.Fault.field(.InvalidInput, "PATH", "restore requires a backup path")
+            }
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "restore requires a project")
+            }
+            emit(restore_project(project, opt.args[0])?)
         } else {
             fail core.Fault.new(.InternalError, "registered command has no handler")
         }
