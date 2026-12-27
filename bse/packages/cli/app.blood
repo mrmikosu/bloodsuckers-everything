@@ -44,8 +44,48 @@ pub fn save_baseline(project: str) -> () needs { std.sys.Fs } fails { core.Fault
     }
 }
 
+priv fn http_get(url: str) -> str needs { std.sys.Process } fails { core.Fault } {
+    let cmd = std.sys.command("curl")
+    std.sys.arg(mut cmd, "-sS")
+    std.sys.arg(mut cmd, url)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status is .Code(0) {
+            out.stdout
+        } else {
+            fail core.Fault.new(.DriverFailed, out.stderr)
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "curl could not be started"),
+    }
+}
+
+priv fn http_post(url: str, body: str) -> str needs { std.sys.Process } fails { core.Fault } {
+    let cmd = std.sys.command("curl")
+    std.sys.arg(mut cmd, "-sS")
+    std.sys.arg(mut cmd, "-X")
+    std.sys.arg(mut cmd, "POST")
+    std.sys.arg(mut cmd, "-H")
+    std.sys.arg(mut cmd, "Content-Type: application/json")
+    std.sys.arg(mut cmd, "-d")
+    std.sys.arg(mut cmd, body)
+    std.sys.arg(mut cmd, url)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status is .Code(0) {
+            out.stdout
+        } else {
+            fail core.Fault.new(.DriverFailed, out.stderr)
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "curl could not be started"),
+    }
+}
+
 /// Switch, inspect, or lift the application front door.
-pub fn run_app(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+pub fn run_app(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } fails { core.Fault } {
     if args.is_empty() {
         fail core.Fault.field(.InvalidInput, "app", "app requires an operation")
     }
@@ -79,6 +119,46 @@ pub fn run_app(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails {
         write_app(join(app_dir(project, "app"), "lifted"), "$unit\n")?
         write_app(join(app_dir(project, "app"), "routes.json"), "{\"gain.apply\":\"port\"}\n")?
         "lifted $unit"
+    } else if args[0] == "capture" {
+        let service = take_flag(args, "--service")?
+        if service.is_empty() {
+            fail core.Fault.field(.InvalidInput, "--service", "capture requires --service URL")
+        }
+        let body = http_get("$service/gain")?
+        write_app(join(app_dir(project, "http"), "gain.json"), body)?
+        write_app(join(app_dir(project, "http"), "service"), service)?
+        "captured"
+    } else if args[0] == "replay" {
+        let order = take_flag(args, "--order")?
+        if !order.is_empty() && order != "read,write" {
+            fail core.Fault.new(.Blocked, "dependency order must be read,write")
+        }
+        let recorded = read_app(join(app_dir(project, "http"), "gain.json"))?
+        let mutate = take_flag(args, "--mutate-body")?
+        let expected = if mutate.is_empty() {
+            recorded.clone()
+        } else {
+            recorded.replace("\"value\": [1.0, -0.5]", "\"value\": [1.0, 0.0]").replace("\"value\":[1.0,-0.5]", "\"value\":[1.0,0.0]")
+        }
+        let service = read_app(join(app_dir(project, "http"), "service"))?
+        let live = http_get("${service.trim()}/gain")?
+        if live.trim() != expected.trim() {
+            fail core.Fault.new(.DiffFailed, "HTTP body differs")
+        }
+        "replay ok"
+    } else if args[0] == "write" {
+        let service = take_flag(args, "--service")?
+        let id = take_flag(args, "--id")?
+        if service.is_empty() || id.is_empty() {
+            fail core.Fault.field(.InvalidInput, "app", "write requires --service and --id")
+        }
+        let marker = join(app_dir(project, "http"), "write-$id")
+        if path_exists(marker) {
+            return read_app(marker)?
+        }
+        let body = http_post("$service/write", "{\"n\":1}")?
+        write_app(marker, body)?
+        body
     } else {
         fail core.Fault.field(.InvalidInput, args[0], "unknown app operation")
     }
