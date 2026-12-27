@@ -62,22 +62,25 @@ priv fn write_bind(path: str, text: str) -> () needs { std.sys.Fs } fails { core
     }
 }
 
-priv fn run_bind(program: str, args: Vec<str>, dir: str) -> str needs { std.sys.Process } fails { core.Fault } {
+priv fn run_bind_out(program: str, args: Vec<str>, dir: str) -> std.sys.Output needs { std.sys.Process } fails { core.Fault } {
     let cmd = std.sys.command(program)
     for arg in args {
         std.sys.arg(mut cmd, arg)
     }
     std.sys.in_dir(mut cmd, dir)
     try {
-        let out = std.sys.Process.run_status(cmd)?
-        if out.status is .Code(0) {
-            out.stdout.trim()
-        } else {
-            fail core.Fault.new(.DriverFailed, compiler_output(out))
-        }
+        std.sys.Process.run_status(cmd)?
     } catch {
-        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
         std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "$program could not be started"),
+    }
+}
+
+priv fn run_bind(program: str, args: Vec<str>, dir: str) -> str needs { std.sys.Process } fails { core.Fault } {
+    let out = run_bind_out(program, args, dir)?
+    if out.status is .Code(0) {
+        out.stdout.trim()
+    } else {
+        fail core.Fault.new(.DriverFailed, compiler_output(out))
     }
 }
 
@@ -105,30 +108,165 @@ priv fn c_src(broken: bool) -> str {
     }
 }
 
-priv fn check_kind(project: str, kind: str, broken: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { core.Fault } {
+priv fn go_src(broken: bool) -> str {
+    let factor = if broken { "factor*0+1.0" } else { "factor" }
+    "package main\nimport (\n\t\"fmt\"\n\t\"os\"\n\t\"strconv\"\n)\nfunc apply(values []float64, factor float64) ([]float64, error) {\n\tout := make([]float64, len(values))\n\tfor i, v := range values {\n\t\tout[i] = v * factor\n\t}\n\treturn out, nil\n}\nfunc emit(xs []float64) { fmt.Printf(\"[%v,%v]\", xs[0], xs[1]) }\nfunc main() {\n\tif len(os.Args) > 1 && os.Args[1] == \"--error\" {\n\t\tfmt.Fprintln(os.Stderr, \"TypeError invalid_factor\")\n\t\tos.Exit(2)\n\t}\n\tbatch := len(os.Args) > 1 && os.Args[1] == \"--batch\"\n\targs := os.Args[1:]\n\tif batch { args = os.Args[2:] }\n\trun := func(off int) {\n\t\ta, _ := strconv.ParseFloat(args[off], 64)\n\t\tb, _ := strconv.ParseFloat(args[off+1], 64)\n\t\tfactor, err := strconv.ParseFloat(args[off+2], 64)\n\t\tif err != nil { fmt.Fprintln(os.Stderr, \"TypeError invalid_factor\"); os.Exit(2) }\n\t\tout, _ := apply([]float64{a, b}, $factor)\n\t\temit(out)\n\t}\n\tif batch {\n\t\tfmt.Print(\"[\")\n\t\trun(0)\n\t\tfmt.Print(\",\")\n\t\trun(3)\n\t\tfmt.Println(\"]\")\n\t} else {\n\t\trun(0)\n\t\tfmt.Println()\n\t}\n}\n"
+}
+
+priv fn ruby_src(broken: bool) -> str {
+    let flag = if broken { "true" } else { "false" }
+    "def apply(values, factor)\n  values.map { |v| v * factor }\nend\ndef emit(xs)\n  print \"[\" + xs.map { |v| v.to_s }.join(\",\") + \"]\"\nend\nif ARGV[0] == \"--error\"\n  STDERR.puts \"TypeError invalid_factor\"\n  exit 2\nend\nbatch = ARGV[0] == \"--batch\"\nargs = batch ? ARGV[1..-1] : ARGV\ndef run(args, off, broken_factor)\n  a = args[off].to_f\n  b = args[off + 1].to_f\n  factor = args[off + 2].to_f\n  used = broken_factor ? 1.0 : factor\n  emit(apply([a, b], used))\nend\nif batch\n  print \"[\"\n  run(args, 0, $flag)\n  print \",\"\n  run(args, 3, $flag)\n  puts \"]\"\nelse\n  run(args, 0, $flag)\n  puts\nend\n"
+}
+
+priv fn java_src(broken: bool) -> str {
+    let factor = if broken { "1.0" } else { "factor" }
+    "public class Gain {\n  static class TypeError extends RuntimeException { TypeError() { super(\"invalid_factor\"); } }\n  static double[] apply(double[] values, double factor) {\n    double[] out = new double[values.length];\n    for (int i = 0; i < values.length; i++) out[i] = values[i] * factor;\n    return out;\n  }\n  static void emit(double[] xs) { System.out.print(\"[\" + xs[0] + \",\" + xs[1] + \"]\"); }\n  static void run(String[] args, int off) {\n    double a = Double.parseDouble(args[off]);\n    double b = Double.parseDouble(args[off + 1]);\n    double factor = Double.parseDouble(args[off + 2]);\n    emit(apply(new double[] { a, b }, $factor));\n  }\n  public static void main(String[] args) {\n    try {\n      if (args.length > 0 && args[0].equals(\"--error\")) throw new TypeError();\n      boolean batch = args.length > 0 && args[0].equals(\"--batch\");\n      String[] vals = batch ? java.util.Arrays.copyOfRange(args, 1, args.length) : args;\n      if (batch) {\n        System.out.print(\"[\");\n        run(vals, 0);\n        System.out.print(\",\");\n        run(vals, 3);\n        System.out.println(\"]\");\n      } else {\n        run(vals, 0);\n        System.out.println();\n      }\n    } catch (TypeError err) {\n      System.err.println(\"TypeError invalid_factor\");\n      System.exit(2);\n    }\n  }\n}\n"
+}
+
+priv fn kotlin_src(broken: bool) -> str {
+    let factor = if broken { "1.0" } else { "factor" }
+    "class TypeError : RuntimeException(\"invalid_factor\")\nfun apply(values: DoubleArray, factor: Double? = 2.0): DoubleArray {\n  val used = factor ?: 2.0\n  return DoubleArray(values.size) { i -> values[i] * used }\n}\nfun emit(xs: DoubleArray) { print(\"[\" + xs[0] + \",\" + xs[1] + \"]\") }\nfun run(args: Array<String>, off: Int) {\n  val a = args[off].toDouble()\n  val b = args[off + 1].toDouble()\n  val factor = args[off + 2].toDouble()\n  emit(apply(doubleArrayOf(a, b), $factor))\n}\nfun main(args: Array<String>) {\n  try {\n    if (args.isNotEmpty() && args[0] == \"--error\") throw TypeError()\n    val batch = args.isNotEmpty() && args[0] == \"--batch\"\n    val vals = if (batch) args.copyOfRange(1, args.size) else args\n    if (batch) {\n      print(\"[\")\n      run(vals, 0)\n      print(\",\")\n      run(vals, 3)\n      println(\"]\")\n    } else {\n      run(vals, 0)\n      println()\n    }\n  } catch (err: TypeError) {\n    System.err.println(\"TypeError invalid_factor\")\n    kotlin.system.exitProcess(2)\n  }\n}\n"
+}
+
+priv fn write_deps(dir: str, kind: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    if kind == "go" {
+        write_bind(std.path.join(dir, "go.mod"), "module gain.apply\n\ngo 1.22\n")?
+    } else if kind == "ruby" {
+        write_bind(std.path.join(dir, "Gemfile"), "source \"https://rubygems.org\"\nruby \">= 2.6.0\"\n")?
+    } else if kind == "java" {
+        write_bind(std.path.join(dir, "deps.txt"), "javac\njava\n")?
+    } else if kind == "kotlin" {
+        write_bind(std.path.join(dir, "deps.txt"), "kotlinc\njava\n")?
+    }
+}
+
+priv fn case_args(error: bool, batch: bool) -> Vec<str> {
+    let args = Vec.new()
+    if error {
+        args.push("--error")
+    } else if batch {
+        args.push("--batch")
+        args.push("0.5")
+        args.push("-0.25")
+        args.push("2")
+        args.push("1.0")
+        args.push("-0.5")
+        args.push("2")
+    } else {
+        args.push("0.5")
+        args.push("-0.25")
+        args.push("2")
+    }
+    args
+}
+
+priv fn run_p17(kind: str, dir: str, error: bool, batch: bool) -> std.sys.Output needs { std.sys.Process } fails { core.Fault } {
+    let extra = case_args(error, batch)
+    if kind == "go" {
+        let args = Vec.new()
+        args.push("run")
+        args.push("gain.go")
+        for item in extra {
+            args.push(item.clone())
+        }
+        run_bind_out("go", args, dir)?
+    } else if kind == "ruby" {
+        let args = Vec.new()
+        args.push("gain.rb")
+        for item in extra {
+            args.push(item.clone())
+        }
+        run_bind_out("ruby", args, dir)?
+    } else if kind == "java" {
+        let _ = run_bind("javac", ["Gain.java"], dir)?
+        let args = Vec.new()
+        args.push("Gain")
+        for item in extra {
+            args.push(item.clone())
+        }
+        run_bind_out("java", args, dir)?
+    } else if kind == "kotlin" {
+        let _ = run_bind("kotlinc", ["Gain.kt", "-include-runtime", "-d", "gain.jar"], dir)?
+        let args = Vec.new()
+        args.push("-jar")
+        args.push("gain.jar")
+        for item in extra {
+            args.push(item.clone())
+        }
+        run_bind_out("java", args, dir)?
+    } else {
+        fail core.Fault.field(.UnsupportedTarget, kind, "unknown bridge kind")
+    }
+}
+
+priv fn compact_out(text: str) -> str {
+    text.replace(" ", "").replace("\n", "")
+}
+
+priv fn check_kind(project: str, kind: str, broken: bool, batch: bool, error: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { core.Fault } {
     let dir = bind_dir(project, kind)
     try {
         std.sys.Fs.make_dir_all(dir)?
     } catch {
         std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dir, "binding directory could not be created"),
     }
-    let output = if kind == "python" {
-        write_bind(std.path.join(dir, "gain.py"), python_src(broken))?
-        run_bind("python3", ["gain.py"], dir)?
-    } else if kind == "js" {
-        write_bind(std.path.join(dir, "gain.js"), js_src(broken))?
-        run_bind("node", ["gain.js"], dir)?
-    } else if kind == "ts" {
-        write_bind(std.path.join(dir, "gain.ts"), js_src(broken))?
-        run_bind("node", ["--experimental-strip-types", "gain.ts"], dir)?
-    } else if kind == "c" {
-        write_bind(std.path.join(dir, "gain.c"), c_src(broken))?
-        let _ = run_bind("clang", ["gain.c", "-o", "gain"], dir)?
-        run_bind("./gain", [], dir)?
+    if kind == "python" || kind == "js" || kind == "ts" || kind == "c" {
+        if batch || error {
+            fail core.Fault.field(.UnsupportedTarget, kind, "batch and error checks start at P17 kinds")
+        }
+        let output = if kind == "python" {
+            write_bind(std.path.join(dir, "gain.py"), python_src(broken))?
+            run_bind("python3", ["gain.py"], dir)?
+        } else if kind == "js" {
+            write_bind(std.path.join(dir, "gain.js"), js_src(broken))?
+            run_bind("node", ["gain.js"], dir)?
+        } else if kind == "ts" {
+            write_bind(std.path.join(dir, "gain.ts"), js_src(broken))?
+            run_bind("node", ["--experimental-strip-types", "gain.ts"], dir)?
+        } else {
+            write_bind(std.path.join(dir, "gain.c"), c_src(broken))?
+            let _ = run_bind("clang", ["gain.c", "-o", "gain"], dir)?
+            run_bind("./gain", [], dir)?
+        }
+        let compact = compact_out(output)
+        if compact != "[1.0,-0.5]" && compact != "[1,-0.5]" {
+            fail core.Fault.new(.DiffFailed, "binding roundtrip mismatch")
+        }
+        return "{\"kind\":\"$kind\",\"roundtrip\":[1.0,-0.5]}"
+    }
+    write_deps(dir, kind)?
+    if kind == "go" {
+        write_bind(std.path.join(dir, "gain.go"), go_src(broken))?
+    } else if kind == "ruby" {
+        write_bind(std.path.join(dir, "gain.rb"), ruby_src(broken))?
+    } else if kind == "java" {
+        write_bind(std.path.join(dir, "Gain.java"), java_src(broken))?
+    } else if kind == "kotlin" {
+        write_bind(std.path.join(dir, "Gain.kt"), kotlin_src(broken))?
     } else {
         fail core.Fault.field(.UnsupportedTarget, kind, "unknown bridge kind")
     }
-    let compact = output.replace(" ", "")
+    let out = run_p17(kind, dir, error, batch)?
+    if error {
+        let text = compiler_output(out)
+        if out.status is .Code(0) {
+            fail core.Fault.new(.DiffFailed, "invalid factor was accepted")
+        }
+        if !text.contains("TypeError") || !text.contains("invalid_factor") {
+            fail core.Fault.new(.DiffFailed, text)
+        }
+        return "{\"kind\":\"$kind\",\"error\":\"TypeError\",\"code\":\"invalid_factor\"}"
+    }
+    if !(out.status is .Code(0)) {
+        fail core.Fault.new(.DriverFailed, compiler_output(out))
+    }
+    let compact = compact_out(out.stdout)
+    if batch {
+        if compact != "[[1.0,-0.5],[2.0,-1.0]]" && compact != "[[1,-0.5],[2,-1]]" && compact != "[[1.0,-0.5],[2,-1.0]]" && compact != "[[1,-0.5],[2.0,-1.0]]" {
+            fail core.Fault.new(.DiffFailed, "binding batch mismatch")
+        }
+        return "{\"kind\":\"$kind\",\"batch\":[[1.0,-0.5],[2.0,-1.0]]}"
+    }
     if compact != "[1.0,-0.5]" && compact != "[1,-0.5]" {
         fail core.Fault.new(.DiffFailed, "binding roundtrip mismatch")
     }
@@ -145,10 +283,13 @@ pub fn run_bridge(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.s
     if kind.is_empty() {
         return bridge.write_unit(project, unit)?
     }
+    let broken = flag_present(args, "--broken")
+    let batch = flag_present(args, "--batch")
+    let error = flag_present(args, "--error")
     if flag_present(args, "--check") {
-        check_kind(project, kind, flag_present(args, "--broken"))?
+        check_kind(project, kind, broken, batch, error)?
     } else {
-        let _ = check_kind(project, kind, false)?
+        let _ = check_kind(project, kind, false, false, false)?
         "bridged $unit $kind"
     }
 }
