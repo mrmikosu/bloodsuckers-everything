@@ -16,6 +16,22 @@ priv fn fail_usage(message: str) -> core.Fault {
     core.Fault.new(.InvalidInput, message)
 }
 
+priv fn parse_after(args: Vec<str>) -> i64 fails { core.Fault } {
+    if args.is_empty() {
+        return 0
+    }
+    if args.len() == 2 && args[0] == "--after" {
+        try {
+            std.num.parse_i64(args[1])?
+        } catch {
+            std.Malformed => fail core.Fault.field(.InvalidInput, "--after", "must be an integer sequence"),
+            std.Overflow => fail core.Fault.field(.InvalidInput, "--after", "must be an integer sequence"),
+        }
+    } else {
+        fail core.Fault.field(.InvalidInput, "log", "log accepts only --after SEQ")
+    }
+}
+
 priv fn take_value(args: Vec<str>, i: u64, flag: str) -> str fails { core.Fault } {
     if i + 1 >= args.len() {
         fail fail_usage("$flag requires a value")
@@ -194,6 +210,12 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "object put requires a project")
             }
             emit(put_object(project, opt.args[1])?)
+        } else if op.name == "log" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "log requires a project")
+            }
+            let after = parse_after(opt.args)?
+            emit(read_log(project, after)?)
         } else {
             fail core.Fault.new(.InternalError, "registered command has no handler")
         }

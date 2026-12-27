@@ -1,0 +1,81 @@
+namespace store
+
+@derive(sql.Row)
+pub struct Event {
+    pub seq: i64,
+    pub kind: str,
+    pub payload_ref: str,
+    pub time: str,
+}
+
+@derive(sql.Row)
+struct DigestRow {
+    digest: str,
+}
+
+priv fn next_seq(run_id: str) -> i64 needs { sql.Db } fails { core.Fault } {
+    try {
+        let current = sql.scalar_opt<i64>("SELECT MAX(seq) FROM events WHERE run_id = ?", [sql.text(run_id)])?
+        (current ?? 0) + 1
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "event sequence could not be read"),
+    }
+}
+
+/// Append one journal event. Callers keep this in the same transaction as the reference.
+pub fn append_event(run_id: str, kind: str, payload_ref: str) -> () needs { std.sys.Clock, sql.Db } fails { core.Fault } {
+    let seq = next_seq(run_id)?
+    let stamp = std.time.format_rfc3339(std.sys.Clock.wall())
+    try {
+        let _ = sql.exec("INSERT INTO events(run_id, seq, kind, payload_ref, time) VALUES(?, ?, ?, ?, ?)", [
+            sql.text(run_id),
+            sql.int(seq),
+            sql.text(kind),
+            sql.text(payload_ref),
+            sql.text(stamp),
+        ])?
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "event could not be recorded"),
+    }
+}
+
+/// Journal rows for one run, ordered by sequence.
+pub fn list_events(run_id: str, after: i64) -> Vec<Event> needs { sql.Db } fails { core.Fault } {
+    try {
+        sql.query_as<Event>("SELECT seq, kind, payload_ref, time FROM events WHERE run_id = ? AND seq > ? ORDER BY seq", [
+            sql.text(run_id),
+            sql.int(after),
+        ])?
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "event journal could not be read"),
+    }
+}
+
+/// JSONL export reconstructed from the event table.
+pub fn events_jsonl(run_id: str, after: i64) -> str needs { sql.Db } fails { core.Fault } {
+    let rows = list_events(run_id, after)?
+    let out = std.bytes.Bytes.new()
+    for row in rows {
+        out.push_str("{\"seq\":${std.text.show(row.seq)},\"kind\":${std.json.encode(row.kind)},\"payload_ref\":${std.json.encode(row.payload_ref)},\"time\":${std.json.encode(row.time)}}\n")
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => fail core.Fault.new(.StoreError, "event journal is not valid UTF-8"),
+    }
+}
+
+/// Fail when a booked object file is missing or no longer matches its digest.
+pub fn check_referenced_objects(objects_root: str) -> () needs { std.sys.Fs, sql.Db } fails { core.Fault } {
+    let rows = try {
+        sql.query_as<DigestRow>("SELECT digest FROM objects", [])?
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "object references could not be read"),
+    }
+    for row in rows {
+        let path = object_path(objects_root, row.digest)
+        if !existing_matches(path, row.digest)? {
+            fail core.Fault.field(.StoreError, row.digest, "referenced object is missing or corrupt")
+        }
+    }
+}

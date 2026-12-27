@@ -1,25 +1,69 @@
 namespace cli
 
-/// Import one file into the project object store and return its digest.
-pub fn put_object(project: str, path: str) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
-    if project.is_empty() {
-        fail core.Fault.field(.InvalidInput, "PATH", "object put requires a project")
+priv fn crash_requested() -> bool needs { std.sys.Env } {
+    if std.sys.Env.var("BSE_CRASH_AFTER_PUBLISH") is .Some(value) {
+        value == "1"
+    } else {
+        false
     }
-    if path.is_empty() {
-        fail core.Fault.field(.InvalidInput, "FILE", "object put requires a file")
+}
+
+priv fn open_project_store(project: str) -> (str, str) needs { std.sys.Fs } fails { core.Fault } {
+    if project.is_empty() {
+        fail core.Fault.field(.InvalidInput, "PATH", "store operation requires a project")
     }
     let db = join(join(project, ".bse"), "state.sqlite")
     let objects = join(join(project, ".bse"), "objects")
     if !path_exists(db) {
         fail core.Fault.field(.StoreError, db, "project database is missing")
     }
+    (db, objects)
+}
+
+/// Import one file into the project object store and return its digest.
+pub fn put_object(project: str, path: str) -> str needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if path.is_empty() {
+        fail core.Fault.field(.InvalidInput, "FILE", "object put requires a file")
+    }
+    let (db, objects) = open_project_store(project)?
+    let crash = crash_requested()
     try {
         provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
             store.migrate()?
-            store.put_file(objects, path)?
+            store.check_referenced_objects(objects)?
+            store.put_file(objects, path, crash)?
         }
     } catch {
         core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
         _ => fail core.Fault.new(.StoreError, "object store could not be opened"),
+    }
+}
+
+/// Reconstruct the store journal as JSONL.
+pub fn read_log(project: str, after: i64) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let (db, objects) = open_project_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            store.check_referenced_objects(objects)?
+            store.events_jsonl("store", after)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "event journal could not be opened"),
+    }
+}
+
+/// Check that every booked object is present and matches its digest.
+pub fn check_store(project: str) -> () needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let (db, objects) = open_project_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            store.check_referenced_objects(objects)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "object store could not be checked"),
     }
 }

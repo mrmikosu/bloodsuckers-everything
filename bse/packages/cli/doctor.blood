@@ -67,6 +67,8 @@ pub fn run_doctor(project: Option<str>, config_path: str) -> Vec<Check> needs { 
     } else if project is .Some(root) {
         let settings = config.load_project(root)?
         checks.push(Check { id: "config", status: "available", version: "1", detail: settings.name })
+        check_store(root)?
+        checks.push(Check { id: "store", status: "available", version: "1", detail: "referenced objects present" })
     } else {
         checks.push(Check { id: "config", status: "missing", version: "", detail: "no project configuration loaded" })
     }

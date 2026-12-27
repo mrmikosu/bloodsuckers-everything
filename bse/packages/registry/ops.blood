@@ -20,6 +20,7 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "init", right: .Admin, summary: "Create a project workspace without overwriting existing files" },
         Op { name: "doctor", right: .Admin, summary: "Probe the runtime, toolchain, and project configuration" },
         Op { name: "object", right: .Write, summary: "Import file content into the immutable object store" },
+        Op { name: "log", right: .Read, summary: "Read reconstructed audit events" },
     ]
 }
 

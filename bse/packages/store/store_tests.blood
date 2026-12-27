@@ -15,13 +15,17 @@ test "reimport of the same bytes keeps one object" {
         let objects = std.path.join(root, "objects")
         std.sys.Fs.make_dir_all(objects)?
         migrate()?
-        let first = put_bytes(objects, std.bytes.of_str("same-bytes"), "text/plain")?
-        let second = put_bytes(objects, std.bytes.of_str("same-bytes"), "text/plain")?
+        let first = put_bytes(objects, std.bytes.of_str("same-bytes"), "text/plain", false)?
+        let second = put_bytes(objects, std.bytes.of_str("same-bytes"), "text/plain", false)?
         assert first == second
         assert first == digest_bytes(std.bytes.of_str("same-bytes"))?
         assert object_count()? == 1
-        let other = put_bytes(objects, std.bytes.of_str("other-bytes"), "text/plain")?
+        let events = list_events("store", 0)?
+        assert events.len() == 1
+        assert events[0].payload_ref == first
+        let other = put_bytes(objects, std.bytes.of_str("other-bytes"), "text/plain", false)?
         assert other != first
         assert object_count()? == 2
+        assert list_events("store", 0)?.len() == 2
     }
 }

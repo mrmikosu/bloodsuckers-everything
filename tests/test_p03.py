@@ -55,14 +55,17 @@ class P03(unittest.TestCase):
         cls.bin_dir.cleanup()
         cls.db_dir.cleanup()
 
-    def run_bse(self, *args, cwd=None):
+    def run_bse(self, *args, cwd=None, extra_env=None):
+        env = blood_env(self.db)
+        if extra_env:
+            env.update(extra_env)
         return subprocess.run(
             [str(self.bse), *args],
             cwd=cwd or ROOT,
             text=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            env=blood_env(self.db),
+            env=env,
         )
 
     def test_init_applies_schema_001(self):
@@ -125,6 +128,82 @@ class P03(unittest.TestCase):
             finally:
                 con.close()
             self.assertEqual(count, 2)
+
+    def test_object_put_records_event_with_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "gain-demo"
+            self.assertEqual(self.run_bse("init", str(project)).returncode, 0)
+            payload = b"event-payload\n"
+            source = Path(tmp) / "payload.bin"
+            source.write_bytes(payload)
+            digest = hashlib.sha256(payload).hexdigest()
+            put = self.run_bse("--project", str(project), "object", "put", str(source))
+            self.assertEqual(put.returncode, 0, put.stdout)
+            con = sqlite3.connect(project / ".bse" / "state.sqlite")
+            try:
+                events = con.execute("SELECT seq, kind, payload_ref FROM events ORDER BY seq").fetchall()
+            finally:
+                con.close()
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0][1], "object.put")
+            self.assertEqual(events[0][2], digest)
+            log = self.run_bse("--project", str(project), "--format", "jsonl", "log")
+            self.assertEqual(log.returncode, 0, log.stdout)
+            self.assertIn(digest, log.stdout)
+
+    def test_crash_between_file_and_db_leaves_no_reference(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "gain-demo"
+            self.assertEqual(self.run_bse("init", str(project)).returncode, 0)
+            payload = b"crash-between-file-and-db\n"
+            source = Path(tmp) / "payload.bin"
+            source.write_bytes(payload)
+            digest = hashlib.sha256(payload).hexdigest()
+            crashed = self.run_bse(
+                "--project",
+                str(project),
+                "object",
+                "put",
+                str(source),
+                extra_env={"BSE_CRASH_AFTER_PUBLISH": "1"},
+            )
+            self.assertNotEqual(crashed.returncode, 0, crashed.stdout)
+            stored = project / ".bse" / "objects" / digest[:2] / digest
+            self.assertTrue(stored.is_file())
+            con = sqlite3.connect(project / ".bse" / "state.sqlite")
+            try:
+                objects = con.execute("SELECT COUNT(*) FROM objects").fetchone()[0]
+                events = con.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+            finally:
+                con.close()
+            self.assertEqual(objects, 0)
+            self.assertEqual(events, 0)
+            recovered = self.run_bse("--project", str(project), "object", "put", str(source))
+            self.assertEqual(recovered.returncode, 0, recovered.stdout)
+            con = sqlite3.connect(project / ".bse" / "state.sqlite")
+            try:
+                objects = con.execute("SELECT COUNT(*) FROM objects").fetchone()[0]
+                events = con.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+            finally:
+                con.close()
+            self.assertEqual(objects, 1)
+            self.assertEqual(events, 1)
+
+    def test_missing_referenced_object_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "gain-demo"
+            self.assertEqual(self.run_bse("init", str(project)).returncode, 0)
+            source = Path(tmp) / "payload.bin"
+            source.write_bytes(b"to-be-deleted\n")
+            put = self.run_bse("--project", str(project), "object", "put", str(source))
+            self.assertEqual(put.returncode, 0, put.stdout)
+            digest = put.stdout.strip()
+            stored = project / ".bse" / "objects" / digest[:2] / digest
+            stored.unlink()
+            proc = self.run_bse("--project", str(project), "doctor")
+            self.assertNotEqual(proc.returncode, 0, proc.stdout)
+            self.assertIn("STORE_ERROR", proc.stdout)
+            self.assertIn(digest, proc.stdout)
 
     def test_missing_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
