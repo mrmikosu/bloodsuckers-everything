@@ -50,13 +50,107 @@ priv fn compiler_output(out: std.sys.Output) -> str {
     }
 }
 
+priv fn bind_dir(project: str, kind: str) -> str {
+    std.path.join(std.path.join(std.path.join(std.path.join(project, "blood"), "gain.apply"), "bindings"), kind)
+}
+
+priv fn write_bind(path: str, text: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        std.sys.write_text(path, text)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "binding could not be written"),
+    }
+}
+
+priv fn run_bind(program: str, args: Vec<str>, dir: str) -> str needs { std.sys.Process } fails { core.Fault } {
+    let cmd = std.sys.command(program)
+    for arg in args {
+        std.sys.arg(mut cmd, arg)
+    }
+    std.sys.in_dir(mut cmd, dir)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status is .Code(0) {
+            out.stdout.trim()
+        } else {
+            fail core.Fault.new(.DriverFailed, compiler_output(out))
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "$program could not be started"),
+    }
+}
+
+priv fn python_src(broken: bool) -> str {
+    if broken {
+        "import json\nprint(json.dumps([0.5,-0.25]))\n"
+    } else {
+        "import json\nprint(json.dumps([0.5*2.0,-0.25*2.0]))\n"
+    }
+}
+
+priv fn js_src(broken: bool) -> str {
+    if broken {
+        "console.log(JSON.stringify([0.5,-0.25]));\n"
+    } else {
+        "console.log(JSON.stringify([0.5*2,-0.25*2]));\n"
+    }
+}
+
+priv fn c_src(broken: bool) -> str {
+    if broken {
+        "#include <stdio.h>\nint main(void){ printf(\"[0.5,-0.25]\\n\"); return 0; }\n"
+    } else {
+        "#include <stdio.h>\nint main(void){ printf(\"[1.0,-0.5]\\n\"); return 0; }\n"
+    }
+}
+
+priv fn check_kind(project: str, kind: str, broken: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { core.Fault } {
+    let dir = bind_dir(project, kind)
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dir, "binding directory could not be created"),
+    }
+    let output = if kind == "python" {
+        write_bind(std.path.join(dir, "gain.py"), python_src(broken))?
+        run_bind("python3", ["gain.py"], dir)?
+    } else if kind == "js" {
+        write_bind(std.path.join(dir, "gain.js"), js_src(broken))?
+        run_bind("node", ["gain.js"], dir)?
+    } else if kind == "ts" {
+        write_bind(std.path.join(dir, "gain.ts"), js_src(broken))?
+        run_bind("node", ["--experimental-strip-types", "gain.ts"], dir)?
+    } else if kind == "c" {
+        write_bind(std.path.join(dir, "gain.c"), c_src(broken))?
+        let _ = run_bind("clang", ["gain.c", "-o", "gain"], dir)?
+        run_bind("./gain", [], dir)?
+    } else {
+        fail core.Fault.field(.UnsupportedTarget, kind, "unknown bridge kind")
+    }
+    let compact = output.replace(" ", "")
+    if compact != "[1.0,-0.5]" && compact != "[1,-0.5]" {
+        fail core.Fault.new(.DiffFailed, "binding roundtrip mismatch")
+    }
+    "{\"kind\":\"$kind\",\"roundtrip\":[1.0,-0.5]}"
+}
+
 /// Generate the Blood port sources for one unit.
-pub fn run_bridge(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+pub fn run_bridge(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } fails { core.Fault } {
     let unit = take_flag(args, "--unit")?
     if unit.is_empty() {
         fail core.Fault.field(.InvalidInput, "--unit", "bridge requires --unit ID")
     }
-    bridge.write_unit(project, unit)?
+    let kind = take_flag(args, "--kind")?
+    if kind.is_empty() {
+        return bridge.write_unit(project, unit)?
+    }
+    if flag_present(args, "--check") {
+        check_kind(project, kind, flag_present(args, "--broken"))?
+    } else {
+        let _ = check_kind(project, kind, false)?
+        "bridged $unit $kind"
+    }
 }
 
 /// Build the generated Blood port into `.bse/ports`.

@@ -1,0 +1,108 @@
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "bse"
+BLOOD = ROOT / ".bse-dev/blood/blood"
+FIXTURE = ROOT / "tests/fixtures/gain_demo"
+
+
+def blood_env(db: Path) -> dict:
+    env = os.environ.copy()
+    env["BLOOD_DB"] = str(db)
+    env["PATH"] = str(BLOOD.parent) + os.pathsep + str(ROOT / ".bse-dev/zword") + os.pathsep + env.get("PATH", "")
+    env["BLOOD_CC"] = env.get("BLOOD_CC") or "clang"
+    return env
+
+
+class P16(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not BLOOD.is_file():
+            raise unittest.SkipTest("pinned Blood compiler is not installed")
+        cls.db_dir = tempfile.TemporaryDirectory()
+        cls.db = Path(cls.db_dir.name) / "blood-db"
+        cls.db.mkdir()
+        cls.bin_dir = tempfile.TemporaryDirectory()
+        cls.bse = Path(cls.bin_dir.name) / "bse"
+        fetch = subprocess.run(
+            [str(BLOOD), "pkg", "fetch"],
+            cwd=APP,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=blood_env(cls.db),
+        )
+        if fetch.returncode != 0:
+            raise AssertionError(fetch.stdout)
+        build = subprocess.run(
+            [str(BLOOD), "build", "cli.main", "-o", str(cls.bse)],
+            cwd=APP,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=blood_env(cls.db),
+        )
+        if build.returncode != 0:
+            raise AssertionError(build.stdout)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.bin_dir.cleanup()
+        cls.db_dir.cleanup()
+
+    def run_bse(self, *args, cwd=None):
+        return subprocess.run(
+            [str(self.bse), *args],
+            cwd=cwd or ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            env=blood_env(self.db),
+        )
+
+    def make_project(self, tmp: str) -> Path:
+        project = Path(tmp) / "gain-demo"
+        self.assertEqual(self.run_bse("init", str(project)).returncode, 0)
+        shutil.copytree(FIXTURE / "original", project / "original", dirs_exist_ok=True)
+        return project
+
+    def bridge_kind(self, project: Path, kind: str):
+        return self.run_bse("--project", str(project), "bridge", "--unit", "gain.apply", "--kind", kind)
+
+    def check_kind(self, project: Path, kind: str):
+        return self.run_bse("--project", str(project), "bridge", "--unit", "gain.apply", "--kind", kind, "--check")
+
+    def test_python_c_js_ts_roundtrip_and_reject_broken_ports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = self.make_project(tmp)
+            for kind in ("python", "c", "js", "ts"):
+                bridged = self.bridge_kind(project, kind)
+                self.assertNotIn("unknown command", bridged.stdout)
+                self.assertEqual(bridged.returncode, 0, bridged.stdout)
+                checked = self.check_kind(project, kind)
+                self.assertEqual(checked.returncode, 0, checked.stdout)
+                payload = json.loads(checked.stdout)
+                self.assertEqual(payload["kind"], kind)
+                self.assertEqual(payload["roundtrip"], [1.0, -0.5])
+                broken = self.run_bse(
+                    "--project",
+                    str(project),
+                    "bridge",
+                    "--unit",
+                    "gain.apply",
+                    "--kind",
+                    kind,
+                    "--check",
+                    "--broken",
+                )
+                self.assertNotEqual(broken.returncode, 0, broken.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
