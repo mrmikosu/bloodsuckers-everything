@@ -221,22 +221,26 @@ pub fn parse(text: str) -> Settings fails { core.Fault } {
     Settings { name: name, source: source, target: target, target_language: language }
 }
 
-/// Load and validate `bse.yaml` from a project directory.
-pub fn load_project(root: str) -> Settings needs { std.sys.Fs } fails { core.Fault } {
-    let path = std.path.join(root, "bse.yaml")
+/// Load and validate one configuration file.
+pub fn load_file(path: str) -> Settings needs { std.sys.Fs } fails { core.Fault } {
     let present = try {
         std.sys.Fs.exists(path)?
     } catch {
         std.sys.IoError { .. } => false,
     }
     if !present {
-        fail fault("bse.yaml", "project configuration is missing")
+        fail fault(path, "project configuration is missing")
     }
     let text = try {
         std.sys.Fs.read_text(path)?
     } catch {
-        std.sys.IoError { .. } => fail fault("bse.yaml", "project configuration could not be read"),
-        std.Malformed { .. } => fail fault("bse.yaml", "project configuration is not valid UTF-8"),
+        std.sys.IoError { .. } => fail fault(path, "project configuration could not be read"),
+        std.Malformed { .. } => fail fault(path, "project configuration is not valid UTF-8"),
     }
     parse(text)?
+}
+
+/// Load and validate `bse.yaml` from a project directory.
+pub fn load_project(root: str) -> Settings needs { std.sys.Fs } fails { core.Fault } {
+    load_file(std.path.join(root, "bse.yaml"))?
 }

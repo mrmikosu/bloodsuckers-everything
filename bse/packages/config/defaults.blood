@@ -1,10 +1,17 @@
 namespace config
 
+/// Quote a scalar so YAML keeps it as text.
+pub fn yaml_quote(name: str) -> str {
+    let escaped = name.replace("\\", "\\\\").replace("\"", "\\\"")
+    "\"$escaped\""
+}
+
 /// Default project configuration. `name` replaces the placeholder project name.
 pub fn default_yaml(name: str) -> str {
+    let quoted = yaml_quote(name)
     "schema_version: 1
 project:
-  name: $name
+  name: $quoted
   source: ./original
   target: ./blood
   target_language: blood

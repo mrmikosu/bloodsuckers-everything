@@ -117,6 +117,41 @@ class P02(unittest.TestCase):
         self.assertIn("init", proc.stdout)
         self.assertIn("doctor", proc.stdout)
 
+    def test_doctor_finds_project_from_working_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "gain-demo"
+            self.assertEqual(self.run_bse("init", str(project)).returncode, 0)
+            nested = project / "original"
+            proc = self.run_bse("--format", "json", "doctor", cwd=nested)
+            self.assertEqual(proc.returncode, 0, proc.stdout)
+            report = json.loads(proc.stdout)
+            ids = {row["id"]: row for row in report["checks"]}
+            self.assertEqual(ids["config"]["status"], "available")
+            self.assertEqual(ids["config"]["detail"], "gain-demo")
+
+    def test_doctor_honors_explicit_config_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "gain-demo"
+            self.assertEqual(self.run_bse("init", str(project)).returncode, 0)
+            alt = Path(tmp) / "other.yaml"
+            alt.write_text((project / "bse.yaml").read_text() + "\nextra_flag: true\n")
+            proc = self.run_bse("--project", str(project), "--config", str(alt), "doctor")
+            self.assertEqual(proc.returncode, 2, proc.stdout)
+            self.assertIn("extra_flag", proc.stdout)
+
+    def test_init_quotes_yaml_significant_project_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "true"
+            proc = self.run_bse("init", str(project))
+            self.assertEqual(proc.returncode, 0, proc.stdout)
+            text = (project / "bse.yaml").read_text()
+            self.assertIn('name: "true"', text)
+            doctor = self.run_bse("--project", str(project), "--format", "json", "doctor")
+            self.assertEqual(doctor.returncode, 0, doctor.stdout)
+            report = json.loads(doctor.stdout)
+            ids = {row["id"]: row for row in report["checks"]}
+            self.assertEqual(ids["config"]["detail"], "true")
+
     def test_heartbeat_must_stay_below_half_lease(self):
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp) / "gain-demo"

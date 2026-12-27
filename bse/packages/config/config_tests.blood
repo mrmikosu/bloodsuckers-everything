@@ -3,6 +3,8 @@ namespace config
 test "default configuration is accepted" {
     let settings = parse(default_yaml("gain-demo"))?
     assert settings.name == "gain-demo"
+    let boolean_name = parse(default_yaml("true"))?
+    assert boolean_name.name == "true"
     assert settings.source == "./original"
     assert settings.target == "./blood"
 }

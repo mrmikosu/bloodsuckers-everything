@@ -51,7 +51,7 @@ priv fn check_cmd(id: str, program: str, args: Vec<str>, required_token: str) ->
 }
 
 /// Host and project probes. Missing optional later adapters stay deferred.
-pub fn run_doctor(project: Option<str>) -> Vec<Check> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+pub fn run_doctor(project: Option<str>, config_path: str) -> Vec<Check> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
     let checks = Vec.new()
     let blood = which_tool("blood", "BSE_BLOOD")
     let zword = which_tool("zword", "BSE_ZWORD")
@@ -61,7 +61,10 @@ pub fn run_doctor(project: Option<str>) -> Vec<Check> needs { std.sys.Fs, std.sy
     checks.push(check_cmd("clang", "clang", ["--version"], ""))
     let fts = probe_fts()?
     checks.push(Check { id: "sqlite", status: "available", version: fts, detail: "rollback and FTS5" })
-    if project is .Some(root) {
+    if !config_path.is_empty() {
+        let settings = config.load_file(config_path)?
+        checks.push(Check { id: "config", status: "available", version: "1", detail: settings.name })
+    } else if project is .Some(root) {
         let settings = config.load_project(root)?
         checks.push(Check { id: "config", status: "available", version: "1", detail: settings.name })
     } else {

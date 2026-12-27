@@ -83,11 +83,28 @@ pub fn parse_args(args: Vec<str>) -> Options fails { core.Fault } {
     opt
 }
 
-priv fn find_project(explicit: str) -> Option<str> {
+priv fn find_project(explicit: str, start: str) -> Option<str> needs { std.sys.Fs } {
     if !explicit.is_empty() {
         return .Some(explicit.clone())
     }
-    .None
+    if start.is_empty() {
+        return .None
+    }
+    let dir = start.clone()
+    loop {
+        if path_exists(std.path.join(dir, "bse.yaml")) {
+            return .Some(dir.clone())
+        }
+        let parent = try {
+            std.path.parent(dir)?
+        } catch {
+            NotFound => return .None,
+        }
+        if parent.is_empty() || parent == dir {
+            return .None
+        }
+        dir = parent
+    }
 }
 
 priv fn emit(text: str) -> u8 needs { std.sys.Stdio } {
@@ -107,11 +124,25 @@ priv fn emit_fault(fault: core.Fault) -> u8 needs { std.sys.Stdio } {
     fault.code.exit_code()
 }
 
+priv fn working_directory() -> str needs { std.sys.Process } {
+    try {
+        let out = std.sys.Process.run_status(std.sys.command("pwd"))?
+        if out.status is .Code(0) {
+            out.stdout.trim()
+        } else {
+            "."
+        }
+    } catch {
+        std.sys.IoError { .. } => ".",
+    }
+}
+
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let cwd = working_directory()
     try {
         provide { std.sys.Clock.Live, sql.sqlite.Memory } {
             try {
-                parsed_main(parse_args(std.os.args())?)
+                parsed_main(parse_args(std.os.args())?, cwd)
             } catch {
                 core.Fault { code, message, field } => emit_fault(core.Fault { code: code, message: message, field: field }),
             }
@@ -121,7 +152,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Proc
     }
 }
 
-priv fn parsed_main(opt: Options) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } {
+priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } {
     if opt.help || (opt.command.is_empty() && !opt.version) {
         return emit(registry.help_text())
     }
@@ -142,8 +173,8 @@ priv fn parsed_main(opt: Options) -> u8 needs { std.sys.Env, std.sys.Stdio, std.
             let message = init_project(opt.args[0], opt.dry_run)?
             emit(message)
         } else if op.name == "doctor" {
-            let project = find_project(opt.project)
-            let checks = run_doctor(project)?
+            let project = find_project(opt.project, cwd)
+            let checks = run_doctor(project, opt.config)?
             if doctor_failed(checks) is .Some(fault) {
                 fail fault
             }
