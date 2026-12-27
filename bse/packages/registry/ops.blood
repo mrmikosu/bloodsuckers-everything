@@ -42,6 +42,8 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "cases", right: .Read, summary: "Report visible and hidden case counts" },
         Op { name: "verify", right: .Execute, summary: "Verify a unit against visible and hidden cases" },
         Op { name: "task", right: .Write, summary: "Export or run one agent task through a named adapter" },
+        Op { name: "context", right: .Read, summary: "Build a context pack without hidden cases" },
+        Op { name: "budget", right: .Write, summary: "Reserve, abort, settle, or report token budget" },
     ]
 }
 

@@ -95,6 +95,21 @@ pub fn case_stats(unit: str) -> str needs { sql.Db } fails { core.Fault } {
     }
 }
 
+/// Visible case ids for one unit. Hidden rows stay omitted.
+pub fn list_visible_ids(unit: str) -> Vec<str> needs { sql.Db } fails { core.Fault } {
+    let suite_id = "suite-$unit"
+    try {
+        let rows = sql.query_as<PartRow>("SELECT id, partition FROM cases WHERE suite_id = ? AND partition != ? ORDER BY id", [sql.text(suite_id), sql.text("hidden")])?
+        let ids = Vec.new()
+        for row in rows {
+            ids.push(row.id.clone())
+        }
+        ids
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "visible cases could not be listed"),
+    }
+}
+
 /// Hidden case ids for one unit.
 pub fn list_hidden_ids(unit: str) -> Vec<str> needs { sql.Db } fails { core.Fault } {
     let suite_id = "suite-$unit"

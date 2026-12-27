@@ -1,0 +1,40 @@
+namespace cli
+
+priv fn budget_flag(args: Vec<str>, name: str) -> str fails { core.Fault } {
+    take_flag(args, name)?
+}
+
+/// Reserve, abort, settle, or report the run budget.
+pub fn run_budget(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if args.is_empty() {
+        fail core.Fault.field(.InvalidInput, "budget", "budget requires reserve, abort, settle or status")
+    }
+    let (db, _) = open_project_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            sql.exec_script("PRAGMA busy_timeout = 5000")?
+            store.migrate()?
+            if args[0] == "reserve" {
+                budget.reserve(
+                    project,
+                    budget_flag(args, "--run")?,
+                    budget_flag(args, "--task")?,
+                    budget_flag(args, "--request")?,
+                    budget_flag(args, "--ceiling")?,
+                    budget_flag(args, "--limit")?,
+                )?
+            } else if args[0] == "abort" {
+                budget.abort(budget_flag(args, "--reservation")?)?
+            } else if args[0] == "settle" {
+                budget.settle(budget_flag(args, "--reservation")?, budget_flag(args, "--actual")?)?
+            } else if args[0] == "status" {
+                budget.status(budget_flag(args, "--run")?)?
+            } else {
+                fail core.Fault.field(.InvalidInput, args[0], "unknown budget operation")
+            }
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "budget store could not be opened"),
+    }
+}

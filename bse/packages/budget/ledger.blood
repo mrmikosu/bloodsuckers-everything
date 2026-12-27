@@ -1,0 +1,195 @@
+namespace budget
+
+priv fn parse_tokens(text: str, field: str) -> i64 fails { core.Fault } {
+    if text.is_empty() {
+        fail core.Fault.field(.InvalidInput, field, "token amount is required")
+    }
+    try {
+        let value = std.num.parse_i64(text)?
+        if value <= 0 {
+            fail core.Fault.field(.InvalidInput, field, "token amount must be positive")
+        }
+        value
+    } catch {
+        std.Malformed => fail core.Fault.field(.InvalidInput, field, "token amount must be an integer"),
+        std.Overflow => fail core.Fault.field(.InvalidInput, field, "token amount must be an integer"),
+        core.Fault { code, message, field: name } => fail core.Fault { code: code, message: message, field: name },
+    }
+}
+
+priv fn ensure_run(project: str, run_id: str, task_id: str) -> () needs { std.sys.Clock, sql.Db } fails { core.Fault } {
+    let stamp = std.time.format_rfc3339(std.sys.Clock.wall())
+    try {
+        let known = sql.scalar_opt<str>("SELECT id FROM projects WHERE id = ?", [sql.text("proj")])?
+        if known.is_none() {
+            let _ = sql.exec("INSERT INTO projects(id, root, policy_ref, created_at) VALUES(?, ?, ?, ?)", [
+                sql.text("proj"),
+                sql.text(project),
+                sql.text("default"),
+                sql.text(stamp),
+            ])?
+        }
+        let snap = sql.scalar_opt<str>("SELECT id FROM snapshots WHERE id = ?", [sql.text("snap")])?
+        if snap.is_none() {
+            let _ = sql.exec("INSERT INTO snapshots(id, project_id, tree_ref, toolchain_ref) VALUES(?, ?, ?, ?)", [
+                sql.text("snap"),
+                sql.text("proj"),
+                sql.text("original"),
+                sql.text("blood-0.0.24"),
+            ])?
+        }
+        let run = sql.scalar_opt<str>("SELECT id FROM runs WHERE id = ?", [sql.text(run_id)])?
+        if run.is_none() {
+            let _ = sql.exec("INSERT INTO runs(id, project_id, snapshot_id, plan_ref, policy_ref, state, revision) VALUES(?, ?, ?, ?, ?, ?, ?)", [
+                sql.text(run_id),
+                sql.text("proj"),
+                sql.text("snap"),
+                sql.text("plan"),
+                sql.text("default"),
+                sql.text("open"),
+                sql.int(1),
+            ])?
+        }
+        let task = sql.scalar_opt<str>("SELECT id FROM tasks WHERE id = ?", [sql.text(task_id)])?
+        if task.is_none() {
+            let _ = sql.exec("INSERT INTO tasks(id, run_id, unit_id, state, attempt, epoch, base_ref, write_set_ref) VALUES(?, ?, ?, ?, ?, ?, ?, ?)", [
+                sql.text(task_id),
+                sql.text(run_id),
+                sql.text("gain.apply"),
+                sql.text("ready"),
+                sql.int(1),
+                sql.int(1),
+                sql.text("original"),
+                sql.text("blood"),
+            ])?
+        }
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "budget run could not be prepared"),
+    }
+}
+
+priv fn reserved_open(run_id: str) -> i64 needs { sql.Db } fails { core.Fault } {
+    try {
+        let open = sql.scalar_opt<i64>("SELECT COALESCE(SUM(ceiling), 0) FROM reservations WHERE run_id = ? AND actual IS NULL", [sql.text(run_id)])?
+        open ?? 0
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "open reservations could not be read"),
+    }
+}
+
+priv fn billed(run_id: str) -> i64 needs { sql.Db } fails { core.Fault } {
+    try {
+        let used = sql.scalar_opt<i64>("SELECT COALESCE(SUM(actual), 0) FROM reservations WHERE run_id = ? AND actual IS NOT NULL", [sql.text(run_id)])?
+        used ?? 0
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "billed usage could not be read"),
+    }
+}
+
+/// Atomically reserve tokens against the run limit.
+pub fn reserve(project: str, run_id: str, task_id: str, request_id: str, ceiling_text: str, limit_text: str) -> str needs { std.sys.Clock, sql.Db } fails { core.Fault } {
+    if run_id.is_empty() || task_id.is_empty() || request_id.is_empty() {
+        fail core.Fault.field(.InvalidInput, "budget", "reserve requires --run, --task and --request")
+    }
+    let ceiling = parse_tokens(ceiling_text, "--ceiling")?
+    let limit = if limit_text.is_empty() { 500000 } else { parse_tokens(limit_text, "--limit")? }
+    store.migrate()?
+    ensure_run(project, run_id, task_id)?
+    let reservation_id = "res_$request_id"
+    try {
+        sql.tx_write({ mut tx => {
+            provide { sql.InTx(tx.id()) } {
+                let known = sql.scalar_opt<str>("SELECT id FROM reservations WHERE request_id = ?", [sql.text(request_id)])?
+                if known.is_none() {
+                    let used = billed(run_id)?
+                    let open = reserved_open(run_id)?
+                    if used + open + ceiling > limit {
+                        fail core.Fault.new(.BudgetLimit, "remaining budget cannot cover this reservation")
+                    }
+                    let _ = sql.exec("INSERT INTO reservations(id, run_id, task_id, request_id, ceiling, actual, status) VALUES(?, ?, ?, ?, ?, NULL, ?)", [
+                        sql.text(reservation_id),
+                        sql.text(run_id),
+                        sql.text(task_id),
+                        sql.text(request_id),
+                        sql.int(ceiling),
+                        sql.text("open"),
+                    ])?
+                }
+            }
+        }})?
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "reservation could not be recorded"),
+    }
+    "{\"id\":\"$reservation_id\",\"request_id\":\"$request_id\",\"ceiling\":${std.text.show(ceiling)},\"status\":\"open\"}"
+}
+
+/// Keep an aborted provider request reserved until usage is settled.
+pub fn abort(reservation_id: str) -> str needs { sql.Db } fails { core.Fault } {
+    if reservation_id.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--reservation", "abort requires --reservation ID")
+    }
+    try {
+        let known = sql.scalar_opt<str>("SELECT id FROM reservations WHERE id = ?", [sql.text(reservation_id)])?
+        if known.is_none() {
+            fail core.Fault.field(.InvalidInput, "--reservation", "reservation is missing")
+        }
+        let _ = sql.exec("UPDATE reservations SET status = ? WHERE id = ? AND actual IS NULL", [
+            sql.text("aborted"),
+            sql.text(reservation_id),
+        ])?
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "reservation could not be aborted"),
+    }
+    "{\"id\":\"$reservation_id\",\"status\":\"aborted\"}"
+}
+
+/// Replace a reservation with actual usage after reconcile.
+pub fn settle(reservation_id: str, actual_text: str) -> str needs { sql.Db } fails { core.Fault } {
+    if reservation_id.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--reservation", "settle requires --reservation ID")
+    }
+    let actual = parse_tokens(actual_text, "--actual")?
+    try {
+        let known = sql.scalar_opt<i64>("SELECT ceiling FROM reservations WHERE id = ?", [sql.text(reservation_id)])?
+        let .Some(ceiling) = known else {
+            fail core.Fault.field(.InvalidInput, "--reservation", "reservation is missing")
+        }
+        if actual > ceiling {
+            fail core.Fault.new(.BudgetLimit, "actual usage exceeds the reserved ceiling")
+        }
+        let _ = sql.exec("UPDATE reservations SET actual = ?, status = ? WHERE id = ?", [
+            sql.int(actual),
+            sql.text("settled"),
+            sql.text(reservation_id),
+        ])?
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "reservation could not be settled"),
+    }
+    "{\"id\":\"$reservation_id\",\"actual\":${std.text.show(actual)},\"status\":\"settled\"}"
+}
+
+/// Report billed and still reserved tokens for one run.
+pub fn status(run_id: str) -> str needs { sql.Db } fails { core.Fault } {
+    if run_id.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--run", "status requires --run ID")
+    }
+    store.migrate()?
+    let used = billed(run_id)?
+    let open = reserved_open(run_id)?
+    "{\"run\":\"$run_id\",\"billed\":${std.text.show(used)},\"reserved\":${std.text.show(open)}}"
+}
+
+/// Strict mode refuses a provider request without a usage ceiling.
+pub fn require_ceiling(adapter: str, ceiling: str, mode: str) -> () fails { core.Fault } {
+    if mode != "strict" {
+        return
+    }
+    if adapter == "api" || adapter == "local" || adapter == "exec" {
+        if ceiling.is_empty() {
+            fail core.Fault.new(.Blocked, "provider usage ceiling is missing")
+        }
+    }
+}

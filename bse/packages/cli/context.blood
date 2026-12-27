@@ -1,0 +1,17 @@
+namespace cli
+
+/// Select a context pack for one unit.
+pub fn run_context(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    let adapter = take_flag(args, "--adapter")?
+    let (db, _) = open_project_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            context.build_pack(project, unit, adapter)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "context store could not be opened"),
+    }
+}

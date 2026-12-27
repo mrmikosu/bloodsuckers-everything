@@ -88,6 +88,8 @@ class P10(unittest.TestCase):
             "gain.apply",
             "--adapter",
             adapter,
+            "--ceiling",
+            "8000",
         )
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertNotIn("unknown command", proc.stdout)
@@ -121,6 +123,8 @@ class P10(unittest.TestCase):
                 "gain.apply",
                 "--adapter",
                 "api",
+                "--ceiling",
+                "8000",
             )
             self.assertEqual(second.returncode, 0, second.stdout)
             payload = json.loads(second.stdout)

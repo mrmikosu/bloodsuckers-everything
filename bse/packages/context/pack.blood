@@ -1,0 +1,70 @@
+namespace context
+
+priv fn json_ids(ids: Vec<str>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("[")
+    let i: u64 = 0
+    while i < ids.len() {
+        if i > 0 {
+            out.push_str(",")
+        }
+        out.push_str("\"${ids[i]}\"")
+        i += 1
+    }
+    out.push_str("]")
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => "[]",
+    }
+}
+
+priv fn source_path(project: str) -> str {
+    std.path.join(project, std.path.join("original", "main.py"))
+}
+
+priv fn cache_file(project: str, adapter: str, digest: str) -> str {
+    std.path.join(project, std.path.join(".bse", std.path.join("cache", std.path.join("context-$adapter", digest))))
+}
+
+/// Build a context pack for one unit without hidden case contents.
+pub fn build_pack(project: str, unit: str, adapter: str) -> str needs { std.sys.Fs, sql.Db } fails { core.Fault } {
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "context requires --unit ID")
+    }
+    let chosen = if adapter.is_empty() { "local" } else { adapter.clone() }
+    let path = source_path(project)
+    let bytes = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.InvalidInput, path, "unit source is missing"),
+    }
+    let digest = store.digest_bytes(bytes)?
+    store.migrate()?
+    let visible = store.list_visible_ids(unit)?
+    let dest = cache_file(project, chosen, digest)
+    let cache = try {
+        if std.sys.Fs.exists(dest)? {
+            "hit"
+        } else {
+            "miss"
+        }
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dest, "context cache could not be read"),
+    }
+    let pack = "{\"unit\":\"$unit\",\"adapter\":\"$chosen\",\"cache\":\"$cache\",\"obligations\":[\"obl_$unit\"],\"cases\":${json_ids(visible)},\"privacy\":\"local\",\"source_digest\":\"$digest\"}"
+    if cache == "miss" {
+        let parent = try {
+            std.path.parent(dest)?
+        } catch {
+            NotFound => fail core.Fault.field(.StoreError, dest, "context cache path has no parent"),
+        }
+        try {
+            std.sys.Fs.make_dir_all(parent)?
+            std.sys.Fs.write_durable(dest, std.bytes.of_str(pack), .Stable)?
+        } catch {
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dest, "context cache could not be written"),
+        }
+    }
+    pack
+}
