@@ -1,6 +1,6 @@
 # P22 Freigabe
 
-Stand: macOS 27.3 ARM64. Linux folgt über GitHub Actions.
+Stand: macOS 27.3 ARM64 lokal; Linux x86-64 und Linux ARM64 über GitHub Actions.
 
 ## Umfang
 
@@ -15,9 +15,9 @@ Stand: macOS 27.3 ARM64. Linux folgt über GitHub Actions.
 
 | Plattform | Status in diesem Lauf |
 |---|---|
-| macOS ARM64 | lokal geprüft, volle Suite 91 Tests `OK` |
-| Linux x86-64 | P01 belegt; aktuelle Produktsuite-CI zu diesem Commit noch offen |
-| Linux ARM64 | ungeprüft in diesem Lauf; vorheriger ARM-Job `52180247983` scheiterte, weil `setup-swift` ein nicht startbares Binary lieferte |
+| macOS ARM64 | lokal geprüft, volle Suite 91 Tests `OK`. CI `macos-15` in `52181450580` und `52186860685` ohne Runner zugewiesen und `cancelled` |
+| Linux x86-64 | CI `52181450580` Job `bootstrap (ubuntu-24.04)` und Dispatch `52186860685`: 91 Tests `OK` |
+| Linux ARM64 | CI `52181450580` Job `bootstrap (ubuntu-24.04-arm)` und Dispatch `52186860685`: 91 Tests `OK` |
 | Windows x86-64 | experimentell, ungeprüft |
 
 `functional_parity` bleibt `false`, weil `docs/compatibility/parity.json` weiter `missing` enthält.
@@ -26,7 +26,7 @@ Stand: macOS 27.3 ARM64. Linux folgt über GitHub Actions.
 
 - P00-Funktionsparität bleibt offen
 - Windows x86-64 bleibt experimentell und ungeprüft
-- Linux ARM64 Produktsuite ohne abgeschlossenen CI-Beleg in diesem Lauf
+- GitHub-Actions `macos-15` blieb ohne Runner und endete `cancelled`
 - REA R01–R21 sind nicht vollständig umgesetzt
 - P16–P18 nutzen Prozessbrücken statt nativer ABI
 - P19 MCP ist nur stdio
@@ -40,4 +40,4 @@ Eine leere Suite endet mit `BLOCKED`. Der Offline-Lauf verlangt, dass `original/
 
 ## Nächster Schritt
 
-CI für diesen Stand auf Ubuntu x86-64, Ubuntu ARM64 und macOS 15 abwarten. P23 bleibt optional.
+P23 Command Center bleibt optional. Ein erneuter `macos-15`-Lauf braucht einen verfügbaren GitHub-Runner.

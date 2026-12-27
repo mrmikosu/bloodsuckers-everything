@@ -107,7 +107,7 @@ priv fn platform_json() -> str needs { std.sys.Process } {
 }
 
 priv fn gaps_json() -> str {
-    "[\"P00 Funktionsparitaet bleibt offen weil parity.json missing ist\",\"Windows x86-64 bleibt experimentell und ungeprueft\",\"Linux ARM64 Produkt-Suite ohne lokalen Hostbeleg in diesem Lauf\",\"REA R01-R21 sind nicht vollstaendig umgesetzt\",\"P16-P18 nutzen Prozessbruecken statt nativer ABI\",\"P19 MCP ist nur stdio\",\"P21 misst Original-Python und nicht den Blood-Port\"]"
+    "[\"P00 Funktionsparitaet bleibt offen weil parity.json missing ist\",\"Windows x86-64 bleibt experimentell und ungeprueft\",\"GitHub-Actions macos-15 blieb ohne Runner und endete cancelled\",\"REA R01-R21 sind nicht vollstaendig umgesetzt\",\"P16-P18 nutzen Prozessbruecken statt nativer ABI\",\"P19 MCP ist nur stdio\",\"P21 misst Original-Python und nicht den Blood-Port\"]"
 }
 
 priv fn visible_count(project: str, unit: str) -> u64 needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
