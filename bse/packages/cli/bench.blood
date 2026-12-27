@@ -1,0 +1,127 @@
+namespace cli
+
+priv fn env_u64(name: str, fallback: u64) -> u64 needs { std.sys.Env } {
+    if std.sys.Env.var(name) is .Some(text) {
+        try {
+            std.num.parse_u64(text)?
+        } catch {
+            std.Malformed => fallback,
+            std.Overflow => fallback,
+        }
+    } else {
+        fallback
+    }
+}
+
+priv fn run_once(project: str) -> () needs { std.sys.Process } fails { core.Fault } {
+    let original = std.path.join(project, "original")
+    let cmd = std.sys.command("python3")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, "from driver import apply; apply([0.5,-0.25], 2.0)")
+    std.sys.in_dir(mut cmd, original)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if !(out.status is .Code(0)) {
+            fail core.Fault.new(.DriverFailed, "benchmark original run failed")
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "python3 could not be started"),
+    }
+}
+
+priv fn sort_u64(values: Vec<u64>) -> Vec<u64> fails { core.Fault } {
+    let out = Vec.new()
+    for value in values {
+        out.push(value)
+    }
+    loop (i: u64 = 1) {
+        if i >= out.len() {
+            break
+        }
+        let key = out[i]
+        let mut_j = i
+        loop (j: u64 = i) {
+            mut_j = j
+            if j == 0 {
+                break
+            }
+            if out[j - 1] <= key {
+                break
+            }
+            try {
+                out.replace(j, out[j - 1])?
+            } catch {
+                NotFound => fail core.Fault.new(.StoreError, "benchmark sample index is missing"),
+            }
+            continue(j - 1)
+        }
+        try {
+            out.replace(mut_j, key)?
+        } catch {
+            NotFound => fail core.Fault.new(.StoreError, "benchmark sample index is missing"),
+        }
+        continue(i + 1)
+    }
+    out
+}
+
+priv fn json_u64s(values: Vec<u64>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("[")
+    loop (i: u64 = 0) {
+        if i >= values.len() {
+            break
+        }
+        if i > 0 {
+            out.push_str(",")
+        }
+        out.push_str(std.text.show(values[i]))
+        continue(i + 1)
+    }
+    out.push_str("]")
+    out.to_str() catch {
+        std.Malformed => "[]",
+    }
+}
+
+/// Measure paired original runs and emit raw timings plus a status matrix.
+pub fn run_bench(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "bench requires --unit ID")
+    }
+    if flag_only(args, "--matrix") {
+        return "{\"platforms\":{\"macos-arm64\":\"local\",\"linux-x86_64\":\"ci\",\"linux-arm64\":\"ci\"},\"unit\":\"$unit\"}"
+    }
+    let warmup = env_u64("BSE_BENCH_WARMUP", 5)
+    let runs = env_u64("BSE_BENCH_RUNS", 30)
+    if runs == 0 {
+        fail core.Fault.field(.InvalidInput, "BSE_BENCH_RUNS", "runs must be positive")
+    }
+    loop (i: u64 = 0) {
+        if i >= warmup {
+            break
+        }
+        run_once(project)?
+        continue(i + 1)
+    }
+    let cold_start = std.sys.Clock.now()
+    run_once(project)?
+    let cold = std.sys.Clock.now() - cold_start
+    let raw = Vec.new()
+    loop (i: u64 = 0) {
+        if i >= runs {
+            break
+        }
+        let start = std.sys.Clock.now()
+        run_once(project)?
+        raw.push(std.sys.Clock.now() - start)
+        continue(i + 1)
+    }
+    let ordered = sort_u64(raw)?
+    let median = ordered[ordered.len() / 2]
+    let p95_index = if ordered.len() == 0 { 0 } else { ((ordered.len() * 95) / 100) }
+    let p95 = if p95_index >= ordered.len() { ordered[ordered.len() - 1] } else { ordered[p95_index] }
+    "{\"unit\":\"$unit\",\"cold\":{\"ns\":$cold},\"warm\":{\"median_ns\":$median,\"p95_ns\":$p95},\"raw\":${json_u64s(raw)},\"batch\":[1,2,4,8],\"cost\":\"unknown\",\"advantage\":\"inconclusive\"}"
+}

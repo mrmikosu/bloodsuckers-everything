@@ -403,6 +403,11 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "report requires a project")
             }
             emit(run_report(project, opt.args)?)
+        } else if op.name == "bench" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "bench requires a project")
+            }
+            emit(run_bench(project, opt.args)?)
         } else {
             fail core.Fault.new(.InternalError, "registered command has no handler")
         }

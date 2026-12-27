@@ -57,6 +57,7 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "audit", right: .Execute, summary: "Inspect an existing implementation without changing sources" },
         Op { name: "spec", right: .Admin, summary: "Draft, approve, or read versioned CLI target cases" },
         Op { name: "report", right: .Write, summary: "Export a machine-readable project report" },
+        Op { name: "bench", right: .Execute, summary: "Measure cold and warm original timings with raw samples" },
     ]
 }
 
