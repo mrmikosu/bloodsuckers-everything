@@ -1,0 +1,250 @@
+namespace cli
+
+priv fn mcp_json_str(value: std.json.Value, key: str) -> str fails { core.Fault } {
+    try {
+        let field = value.get(key)?
+        if field.as_str() is .Some(text) {
+            text.clone()
+        } else {
+            fail core.Fault.field(.InvalidInput, key, "MCP field must be a string")
+        }
+    } catch {
+        NotFound => fail core.Fault.field(.InvalidInput, key, "MCP field is missing"),
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+    }
+}
+
+priv fn mcp_json_opt(value: std.json.Value, key: str) -> str {
+    let field = value.get(key) catch {
+        NotFound => return "",
+    }
+    if field.as_str() is .Some(text) {
+        text.clone()
+    } else {
+        ""
+    }
+}
+
+priv fn mcp_id(doc: std.json.Value) -> str {
+    let field = doc.get("id") catch {
+        NotFound => return "",
+    }
+    if field.as_str() is .Some(text) {
+        "\"$text\""
+    } else {
+        std.json.encode(field)
+    }
+}
+
+priv fn mcp_write_frame(body: str) -> () needs { std.sys.Stdio } fails { core.Fault } {
+    try {
+        std.sys.Stdio.write_out("Content-Length: ${body.len()}\r\n\r\n$body")?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.new(.StoreError, "MCP stdout write failed"),
+    }
+}
+
+priv fn mcp_ok(id: str, structured: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"content\":[{\"type\":\"text\",\"text\":$structured}],\"structuredContent\":$structured,\"isError\":false}}"
+}
+
+priv fn mcp_err(id: str, code: str, message: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"$code: $message\"}],\"structuredContent\":{\"code\":\"$code\",\"message\":\"$message\"},\"isError\":true}}"
+}
+
+priv fn mcp_store(project: str) -> str {
+    std.path.join(project, ".bse/mcp")
+}
+
+priv fn mcp_write(project: str, request_id: str, text: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if request_id.is_empty() {
+        fail core.Fault.field(.InvalidInput, "request_id", "write requires request_id")
+    }
+    let dir = mcp_store(project)
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dir, "MCP store could not be created"),
+    }
+    let path = std.path.join(dir, "write_$request_id.json")
+    if path_exists(path) {
+        try {
+            std.sys.Fs.read_text(path)?
+        } catch {
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "MCP write record could not be read"),
+            std.Malformed => fail core.Fault.field(.StoreError, path, "MCP write record is not text"),
+        }
+    } else {
+        let result_id = "res_$request_id"
+        let body = "{\"request_id\":\"$request_id\",\"result_id\":\"$result_id\",\"text\":\"$text\",\"revision\":1}"
+        try {
+            std.sys.write_text(path, body)?
+        } catch {
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "MCP write record could not be stored"),
+        }
+        body
+    }
+}
+
+priv fn mcp_result(project: str, id: str, cursor: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if !cursor.is_empty() && cursor != "1:0" {
+        fail core.Fault.new(.StaleCursor, "result cursor is stale")
+    }
+    let key = if id.starts_with("res_") { id[4..].clone() } else { id.clone() }
+    let path = std.path.join(mcp_store(project), "write_$key.json")
+    if !path_exists(path) {
+        fail core.Fault.field(.InvalidInput, id, "result is missing")
+    }
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "MCP result could not be read"),
+        std.Malformed => fail core.Fault.field(.StoreError, path, "MCP result is not text"),
+    }
+}
+
+priv fn mcp_call(project: str, writes: bool, name: str, args: std.json.Value) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if name == "bse_enable_writes" {
+        "{\"enabled\":true}"
+    } else if name == "bse_task" {
+        let unit = mcp_json_str(args, "unit")?
+        let adapter = mcp_json_str(args, "adapter")?
+        let ceiling = mcp_json_opt(args, "ceiling")
+        let call_args = Vec.new()
+        call_args.push("run")
+        call_args.push("--unit")
+        call_args.push(unit)
+        call_args.push("--adapter")
+        call_args.push(adapter)
+        if !ceiling.is_empty() {
+            call_args.push("--ceiling")
+            call_args.push(ceiling)
+        }
+        run_task(project, call_args)?
+    } else if name == "bse_write" {
+        if !writes {
+            fail core.Fault.new(.PolicyDenied, "MCP writes are disabled for this session")
+        }
+        mcp_write(project, mcp_json_str(args, "request_id")?, mcp_json_opt(args, "text"))?
+    } else if name == "bse_result" {
+        mcp_result(project, mcp_json_str(args, "id")?, mcp_json_opt(args, "cursor"))?
+    } else {
+        fail core.Fault.field(.InvalidInput, name, "unknown MCP tool")
+    }
+}
+
+priv fn mcp_handle(project: str, mut writes: bool, body: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let doc = try {
+        std.json.Value.parse(body)?
+    } catch {
+        std.json.Bad { .. } => fail core.Fault.new(.InvalidInput, "MCP message is not valid JSON"),
+    }
+    let method = mcp_json_opt(doc, "method")
+    let id = mcp_id(doc)
+    if method == "initialize" {
+        "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{},\"resources\":{}},\"serverInfo\":{\"name\":\"bse\",\"version\":\"0.1.0\"}}}"
+    } else if method == "notifications/initialized" {
+        ""
+    } else if method == "tools/list" {
+        "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"tools\":[{\"name\":\"bse_task\",\"description\":\"Run one simulated adapter task\"},{\"name\":\"bse_write\",\"description\":\"Idempotent project write\"},{\"name\":\"bse_result\",\"description\":\"Read a stored result page\"},{\"name\":\"bse_enable_writes\",\"description\":\"Enable MCP writes for this session\"}]}}"
+    } else if method == "resources/list" {
+        "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"resources\":[{\"uri\":\"bse://projects/current/runs/current/summary\",\"name\":\"run-summary\"}]}}"
+    } else if method == "tools/call" {
+        let params = try {
+            doc.get("params")?
+        } catch {
+            NotFound => fail core.Fault.field(.InvalidInput, "params", "tools/call requires params"),
+        }
+        let name = mcp_json_str(params, "name")?
+        let args = try {
+            params.get("arguments")?
+        } catch {
+            NotFound => std.json.Value.parse("{}") catch {
+                std.json.Bad { .. } => fail core.Fault.new(.InvalidInput, "empty MCP arguments are invalid"),
+            },
+        }
+        try {
+            let structured = mcp_call(project, writes, name, args)?
+            if name == "bse_enable_writes" {
+                writes = true
+            }
+            mcp_ok(id, structured)
+        } catch {
+            core.Fault { code, message, field } => mcp_err(id, code.token(), message),
+        }
+    } else if id.is_empty() {
+        ""
+    } else {
+        "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32601,\"message\":\"method not found\"}}"
+    }
+}
+
+priv fn mcp_read_more(mut buf: std.bytes.Bytes) -> bool needs { std.sys.Stdio } fails { core.Fault } {
+    try {
+        std.sys.Stdio.read_in(mut buf)? > 0
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.new(.StoreError, "MCP stdin read failed"),
+    }
+}
+
+priv fn mcp_buf_text(buf: std.bytes.Bytes) -> str fails { core.Fault } {
+    buf.to_str() catch {
+        std.Malformed => fail core.Fault.new(.InvalidInput, "MCP stdin is not text"),
+    }
+}
+
+/// Serve MCP JSON-RPC over stdio until stdin closes.
+pub fn run_mcp(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Stdio } fails { core.Fault } {
+    let transport = take_flag(args, "--transport")?
+    if !transport.is_empty() && transport != "stdio" {
+        fail core.Fault.field(.UnsupportedTarget, transport, "only stdio MCP is implemented")
+    }
+    let buf = std.bytes.Bytes.new()
+    let writes = false
+    loop {
+        let text = mcp_buf_text(buf)?
+        if text.contains("\r\n\r\n") {
+            let parts = text.split("\r\n\r\n")
+            let header = parts[0]
+            let rest = if parts.len() > 1 { parts[1] } else { "" }
+            let mut_len = 0
+            for line in header.split("\r\n") {
+                if line.starts_with("Content-Length:") {
+                    let raw = line.replace("Content-Length:", "").trim()
+                    mut_len = try {
+                        std.num.parse_u64(raw)?
+                    } catch {
+                        std.Malformed => fail core.Fault.field(.InvalidInput, "Content-Length", "must be an integer"),
+                        std.Overflow => fail core.Fault.field(.InvalidInput, "Content-Length", "must be an integer"),
+                    }
+                }
+            }
+            if rest.len() < mut_len {
+                if !mcp_read_more(mut buf)? {
+                    break
+                }
+            } else {
+                let body = rest[0..mut_len]
+                let reply = mcp_handle(project, mut writes, body)?
+                if !reply.is_empty() {
+                    mcp_write_frame(reply)?
+                }
+                let consumed_header = header.len() + 4
+                let leftover = text[(consumed_header + mut_len)..]
+                buf.clear()
+                buf.push_str(leftover)
+            }
+        } else if !mcp_read_more(mut buf)? {
+            break
+        }
+    }
+    ""
+}
+
+/// Read one stored MCP result through the CLI.
+pub fn run_result(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if args.is_empty() {
+        fail core.Fault.field(.InvalidInput, "ID", "result requires an ID")
+    }
+    mcp_result(project, args[0], take_flag(args, "--cursor")?)?
+}

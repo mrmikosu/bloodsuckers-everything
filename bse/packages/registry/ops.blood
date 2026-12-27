@@ -52,6 +52,8 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "enable", right: .Write, summary: "Activate a verified unit and snapshot the target" },
         Op { name: "drift", right: .Read, summary: "Compare the current original against the recorded baseline" },
         Op { name: "rollback", right: .Write, summary: "Restore the enabled snapshot unless the target changed" },
+        Op { name: "mcp", right: .Admin, summary: "Serve the local MCP protocol over stdio" },
+        Op { name: "result", right: .Read, summary: "Read a paginated stored result" },
     ]
 }
 
