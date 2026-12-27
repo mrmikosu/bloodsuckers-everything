@@ -1,0 +1,54 @@
+namespace analyzer
+
+/// Analyze original Python sources and persist a deterministic plan graph.
+pub fn analyze_project(project: str, objects: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db } fails { core.Fault } {
+    let original = std.path.join(project, "original")
+    try {
+        if !std.sys.Fs.exists(original)? {
+            fail core.Fault.field(.InvalidInput, original, "project original directory is missing")
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, original, "project original directory could not be inspected"),
+    }
+    let inventory = inventory(original)?
+    let units = plan_units(inventory)?
+    let _ = store.replace_analysis(project, objects, inventory, units)?
+    "analyzed ${std.text.show(units.len())}"
+}
+
+/// Print the stored analysis plan in condensed unit order.
+pub fn plan_project(objects: str) -> str needs { std.sys.Fs, sql.Db } fails { core.Fault } {
+    let digest = store.analysis_ref()?
+    let inventory = store.read_object(objects, digest)?
+    render_plan(plan_units(inventory)?)?
+}
+
+/// List open obligations. `--check` fails while any remain open.
+pub fn list_obligations(check: bool) -> str needs { sql.Db } fails { core.Fault } {
+    try {
+        let rows = sql.query_as<OblRow>("SELECT id, status FROM obligations ORDER BY id", [])?
+        let out = std.bytes.Bytes.new()
+        let open: u64 = 0
+        for row in rows {
+            out.push_str("${row.id} ${row.status}\n")
+            if row.status == "open" {
+                open += 1
+            }
+        }
+        if check && open > 0 {
+            fail core.Fault.new(.Blocked, "open obligations remain")
+        }
+        out.to_str()?
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.Malformed => fail core.Fault.new(.StoreError, "obligation output is not valid UTF-8"),
+        _ => fail core.Fault.new(.StoreError, "obligations could not be listed"),
+    }
+}
+
+@derive(sql.Row)
+pub struct OblRow {
+    pub id: str,
+    pub status: str,
+}

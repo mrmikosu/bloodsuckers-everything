@@ -1,0 +1,94 @@
+namespace cli
+
+priv fn flag_only(args: Vec<str>, name: str) -> bool {
+    for arg in args {
+        if arg == name {
+            return true
+        }
+    }
+    false
+}
+
+/// Analyze the current project graph.
+pub fn run_analyze(project: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let (db, objects) = open_record_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            analyzer.analyze_project(project, objects)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "analyze could not open the project store"),
+    }
+}
+
+/// Print the condensed migration plan.
+pub fn run_plan(project: str) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let (db, objects) = open_record_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            analyzer.plan_project(objects)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "plan could not open the project store"),
+    }
+}
+
+priv fn dash_program(args: Vec<str>) -> (str, Vec<str>) fails { core.Fault } {
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == "--" {
+            if i + 1 >= args.len() {
+                fail core.Fault.field(.InvalidInput, "PROGRAM", "profile requires a program after --")
+            }
+            let rest = Vec.new()
+            for item in args.slice(i + 2, args.len()) {
+                rest.push(item.clone())
+            }
+            return (args[i + 1].clone(), rest)
+        }
+        i += 1
+    }
+    fail core.Fault.field(.InvalidInput, "--", "profile requires -- PROGRAM ARGS")
+}
+
+/// Measure one isolated original run.
+pub fn run_profile(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { core.Fault } {
+    let settings = config.load_project(project)?
+    let (program, rest) = dash_program(args)?
+    let started = std.sys.Clock.now()
+    let _ = runner.execute(runner.Request {
+        project: project.clone(),
+        timeout_s: settings.task_timeout_s,
+        sandbox: settings.sandbox,
+        deny_network: settings.network_deny,
+        program: program,
+        args: rest,
+        case_json: "",
+    })?
+    let elapsed = std.sys.Clock.now() - started
+    "profile ${std.text.show(elapsed)}"
+}
+
+/// Report the speedup bound. Without measured p and s the result stays unknown.
+pub fn run_worth_it(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { core.Fault } {
+    let _ = run_profile(project, args)?
+    "unbekannt"
+}
+
+/// List or check open obligations.
+pub fn run_obligations(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let (db, _) = open_record_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            analyzer.list_obligations(flag_only(args, "--check"))?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "obligations could not open the project store"),
+    }
+}

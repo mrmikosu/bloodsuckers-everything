@@ -1,0 +1,102 @@
+namespace store
+
+priv fn ensure_snapshot(project: str) -> () needs { std.sys.Clock, sql.Db } fails { core.Fault } {
+    let stamp = std.time.format_rfc3339(std.sys.Clock.wall())
+    try {
+        let known = sql.scalar_opt<str>("SELECT id FROM projects WHERE id = ?", [sql.text("proj")])?
+        if known.is_none() {
+            let _ = sql.exec("INSERT INTO projects(id, root, policy_ref, created_at) VALUES(?, ?, ?, ?)", [
+                sql.text("proj"),
+                sql.text(project),
+                sql.text("default"),
+                sql.text(stamp),
+            ])?
+        }
+        let snap = sql.scalar_opt<str>("SELECT id FROM snapshots WHERE id = ?", [sql.text("snap")])?
+        if snap.is_none() {
+            let _ = sql.exec("INSERT INTO snapshots(id, project_id, tree_ref, toolchain_ref) VALUES(?, ?, ?, ?)", [
+                sql.text("snap"),
+                sql.text("proj"),
+                sql.text("original"),
+                sql.text("blood-0.0.24"),
+            ])?
+        }
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "analysis snapshot could not be recorded"),
+    }
+}
+
+/// Replace the current snapshot graph with one analysis inventory.
+pub fn replace_analysis(project: str, objects: str, inventory: str, units: Vec<str>) -> str needs { std.sys.Fs, std.sys.Clock, std.sys.Process, sql.Db } fails { core.Fault } {
+    migrate()?
+    ensure_snapshot(project)?
+    let digest = put_bytes(objects, std.bytes.of_str(inventory), "application/json", false)?
+    try {
+        sql.tx_write({ mut tx => {
+            provide { sql.InTx(tx.id()) } {
+                let _ = sql.exec("DELETE FROM edges", [])?
+                let _ = sql.exec("DELETE FROM coverage", [])?
+                let _ = sql.exec("DELETE FROM obligations", [])?
+                let _ = sql.exec("DELETE FROM units", [])?
+                let _ = sql.exec("DELETE FROM nodes", [])?
+                let _ = sql.exec("DELETE FROM evidence WHERE method = ?", [sql.text("python.ast")])?
+                let _ = sql.exec("INSERT INTO evidence(id, snapshot_id, source_ref, locator, method, status, payload_ref) VALUES(?, ?, ?, ?, ?, ?, ?)", [
+                    sql.text("ev_ast"),
+                    sql.text("snap"),
+                    sql.text(digest),
+                    sql.text("original"),
+                    sql.text("python.ast"),
+                    sql.text("complete"),
+                    sql.text(digest),
+                ])?
+                for unit in units {
+                    let _ = sql.exec("INSERT INTO units(id, snapshot_id, interface_ref, graph_ref, write_set_ref) VALUES(?, ?, ?, ?, ?)", [
+                        sql.text(unit),
+                        sql.text("snap"),
+                        sql.text(digest),
+                        sql.text(digest),
+                        sql.text(digest),
+                    ])?
+                    let _ = sql.exec("INSERT INTO obligations(id, snapshot_id, surface, required, contract_ref, status) VALUES(?, ?, ?, ?, ?, ?)", [
+                        sql.text("obl_$unit"),
+                        sql.text("snap"),
+                        sql.text(unit),
+                        sql.int(1),
+                        sql.text(digest),
+                        sql.text("open"),
+                    ])?
+                    let _ = sql.exec("INSERT INTO nodes(id, snapshot_id, kind, stable_key, payload_ref) VALUES(?, ?, ?, ?, ?)", [
+                        sql.text(unit),
+                        sql.text("snap"),
+                        sql.text("Function"),
+                        sql.text(unit),
+                        sql.text(digest),
+                    ])?
+                }
+                let _ = sql.exec("INSERT INTO bse_meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = ?", [
+                    sql.text("analyze_ref"),
+                    sql.text(digest),
+                    sql.text(digest),
+                ])?
+            }
+        }})?
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "analysis graph could not be stored"),
+    }
+    digest
+}
+
+/// Digest of the last stored analysis inventory.
+pub fn analysis_ref() -> str needs { sql.Db } fails { core.Fault } {
+    try {
+        let value = sql.scalar_opt<str>("SELECT value FROM bse_meta WHERE key = ?", [sql.text("analyze_ref")])?
+        if value is .Some(digest) {
+            digest
+        } else {
+            fail core.Fault.new(.Blocked, "project has not been analyzed")
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "analysis reference could not be read"),
+    }
+}

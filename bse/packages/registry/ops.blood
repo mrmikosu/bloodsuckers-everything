@@ -19,6 +19,11 @@ pub fn catalog() -> Vec<Op> {
     [
         Op { name: "init", right: .Admin, summary: "Create a project workspace without overwriting existing files" },
         Op { name: "doctor", right: .Admin, summary: "Probe the runtime, toolchain, and project configuration" },
+        Op { name: "analyze", right: .Write, summary: "Inventory Python sources and persist the project graph" },
+        Op { name: "plan", right: .Write, summary: "Print condensed migration units in stable order" },
+        Op { name: "profile", right: .Execute, summary: "Measure one isolated original run" },
+        Op { name: "worth-it", right: .Execute, summary: "Report the speedup bound or unknown without measurements" },
+        Op { name: "obligations", right: .Read, summary: "List open obligations and fail check when any remain" },
         Op { name: "object", right: .Write, summary: "Import file content into the immutable object store" },
         Op { name: "log", right: .Read, summary: "Read reconstructed audit events" },
         Op { name: "cache", right: .Write, summary: "Read or write adapter-scoped cache entries" },

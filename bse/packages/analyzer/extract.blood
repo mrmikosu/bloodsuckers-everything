@@ -1,0 +1,57 @@
+namespace analyzer
+
+priv fn ast_script() -> str {
+    "import ast, json, os, sys
+root = sys.argv[1]
+funcs = []
+calls = []
+for dirpath, _, files in os.walk(root):
+    for name in sorted(files):
+        if not name.endswith('.py'):
+            continue
+        path = os.path.join(dirpath, name)
+        rel = os.path.relpath(path, root).replace('\\\\', '/')
+        mod = rel[:-3].replace('/', '.')
+        src = open(path, encoding='utf-8').read()
+        tree = ast.parse(src)
+        class V(ast.NodeVisitor):
+            def __init__(self, current):
+                self.current = current
+            def visit_Call(self, node):
+                callee = None
+                if isinstance(node.func, ast.Name):
+                    callee = node.func.id
+                elif isinstance(node.func, ast.Attribute):
+                    callee = node.func.attr
+                if callee:
+                    calls.append({'src': self.current, 'name': callee})
+                self.generic_visit(node)
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef):
+                fid = mod + '.' + node.name
+                funcs.append({'id': fid, 'module': mod, 'name': node.name, 'file': rel})
+                V(fid).visit(node)
+funcs.sort(key=lambda row: row['id'])
+calls.sort(key=lambda row: (row['src'], row['name']))
+print(json.dumps({'functions': funcs, 'calls': calls}, sort_keys=True, separators=(',', ':')))
+"
+}
+
+/// Run the Python AST inventory for `original/`.
+pub fn inventory(original: str) -> str needs { std.sys.Process } fails { core.Fault } {
+    let cmd = std.sys.command("python3")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, ast_script())
+    std.sys.arg(mut cmd, original)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status is .Code(0) {
+            out.stdout.trim()
+        } else {
+            fail core.Fault.new(.DriverFailed, out.stderr)
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "python3 could not be started for analysis"),
+    }
+}

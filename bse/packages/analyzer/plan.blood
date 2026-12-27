@@ -1,0 +1,258 @@
+namespace analyzer
+
+pub struct FnNode {
+    pub id: str,
+    pub module: str,
+    pub name: str,
+}
+
+priv fn json_str(value: std.json.Value, key: str) -> str fails { core.Fault } {
+    try {
+        let field = value.get(key)?
+        if field.as_str() is .Some(text) {
+            text.clone()
+        } else {
+            fail core.Fault.field(.InvalidInput, key, "analysis field must be a string")
+        }
+    } catch {
+        NotFound => fail core.Fault.field(.InvalidInput, key, "analysis field is missing"),
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+    }
+}
+
+priv fn parse_functions(doc: std.json.Value) -> Vec<FnNode> fails { core.Fault } {
+    let rows = Vec.new()
+    try {
+        let list = doc.get("functions")?
+        if list is .List(items) {
+            for i in 0..items.len() {
+                let item = items.get(i)
+                rows.push(FnNode {
+                    id: json_str(item, "id")?,
+                    module: json_str(item, "module")?,
+                    name: json_str(item, "name")?,
+                })
+            }
+        } else {
+            fail core.Fault.new(.InvalidInput, "analysis functions must be a list")
+        }
+    } catch {
+        NotFound => fail core.Fault.new(.InvalidInput, "analysis functions are missing"),
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+    }
+    rows
+}
+
+priv fn index_of(nodes: Vec<FnNode>, id: str) -> Option<u64> {
+    for i in 0..nodes.len() {
+        if nodes[i].id == id {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn resolve_callee(nodes: Vec<FnNode>, src: str, name: str) -> Option<u64> {
+    let .Some(src_i) = index_of(nodes, src) else {
+        return .None
+    }
+    let module = nodes[src_i].module.clone()
+    let mut_same = Vec.new()
+    let mut_any = Vec.new()
+    for i in 0..nodes.len() {
+        if nodes[i].name == name {
+            mut_any.push(i)
+            if nodes[i].module == module {
+                mut_same.push(i)
+            }
+        }
+    }
+    if mut_same.len() == 1 {
+        .Some(mut_same[0])
+    } else if mut_any.len() == 1 {
+        .Some(mut_any[0])
+    } else {
+        .None
+    }
+}
+
+priv fn adjacency(doc: std.json.Value, nodes: Vec<FnNode>) -> Vec<Vec<u64>> fails { core.Fault } {
+    let adj = Vec.new()
+    for _ in 0..nodes.len() {
+        adj.push(Vec.new())
+    }
+    try {
+        let list = doc.get("calls")?
+        if list is .List(items) {
+            for i in 0..items.len() {
+                let item = items.get(i)
+                let src = json_str(item, "src")?
+                let name = json_str(item, "name")?
+                if index_of(nodes, src) is .Some(from) {
+                    if resolve_callee(nodes, src, name) is .Some(to) {
+                        adj[from].push(to)
+                    }
+                }
+            }
+        } else {
+            fail core.Fault.new(.InvalidInput, "analysis calls must be a list")
+        }
+    } catch {
+        NotFound => fail core.Fault.new(.InvalidInput, "analysis calls are missing"),
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+    }
+    adj
+}
+
+priv fn dfs(i: u64, adj: Vec<Vec<u64>>, mut seen: Vec<bool>, mut order: Vec<u64>) {
+    if seen[i] {
+        return
+    }
+    seen[i] = true
+    for nxt in adj[i] {
+        dfs(nxt, adj, mut seen, mut order)
+    }
+    order.push(i)
+}
+
+priv fn reverse_adj(adj: Vec<Vec<u64>>) -> Vec<Vec<u64>> {
+    let rev = Vec.new()
+    for _ in 0..adj.len() {
+        rev.push(Vec.new())
+    }
+    for i in 0..adj.len() {
+        for nxt in adj[i] {
+            rev[nxt].push(i)
+        }
+    }
+    rev
+}
+
+priv fn collect(i: u64, adj: Vec<Vec<u64>>, mut seen: Vec<bool>, mut bag: Vec<u64>) {
+    if seen[i] {
+        return
+    }
+    seen[i] = true
+    bag.push(i)
+    for nxt in adj[i] {
+        collect(nxt, adj, mut seen, mut bag)
+    }
+}
+
+priv fn join_ids(nodes: Vec<FnNode>, members: Vec<u64>) -> str {
+    let ids = Vec.new()
+    for idx in members {
+        ids.push(nodes[idx].id.clone())
+    }
+    ids.sort()
+    std.text.join(ids, ",")
+}
+
+priv fn unit_index(units: Vec<str>, id: str) -> Option<u64> {
+    for i in 0..units.len() {
+        if units[i] == id {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+/// Condense recursive call groups and order ready units by stable id.
+pub fn plan_units(inventory_text: str) -> Vec<str> fails { core.Fault } {
+    let doc = try {
+        std.json.Value.parse(inventory_text)?
+    } catch {
+        std.json.Bad { .. } => fail core.Fault.new(.InvalidInput, "analysis inventory is not valid JSON"),
+    }
+    let nodes = parse_functions(doc)?
+    if nodes.is_empty() {
+        fail core.Fault.new(.Blocked, "no functions found in original")
+    }
+    let adj = adjacency(doc, nodes)?
+    let seen = Vec.new()
+    for _ in 0..nodes.len() {
+        seen.push(false)
+    }
+    let order = Vec.new()
+    for i in 0..nodes.len() {
+        dfs(i, adj, mut seen, mut order)
+    }
+    let rev = reverse_adj(adj)
+    let seen2 = Vec.new()
+    for _ in 0..nodes.len() {
+        seen2.push(false)
+    }
+    let owner = Map.new()
+    let units = Vec.new()
+    let i: u64 = order.len()
+    while i > 0 {
+        i -= 1
+        let node = order[i]
+        if !seen2[node] {
+            let bag = Vec.new()
+            collect(node, rev, mut seen2, mut bag)
+            let id = join_ids(nodes, bag)
+            units.push(id.clone())
+            for member in bag {
+                owner.insert(nodes[member].id.clone(), id.clone())
+            }
+        }
+    }
+    units.sort()
+    let remaining = Vec.new()
+    for unit in units {
+        remaining.push(unit.clone())
+    }
+    let planned = Vec.new()
+    while !remaining.is_empty() {
+        let mut_ready = ""
+        for unit in remaining {
+            let mut_blocked = false
+            if unit_index(units, unit) is .Some(_) {
+                for src in 0..nodes.len() {
+                    if owner.get_view(nodes[src].id) is .Some(owned) && owned == unit {
+                        for dst in adj[src] {
+                            if owner.get_view(nodes[dst].id) is .Some(dep) {
+                                if dep != unit && unit_index(planned, dep).is_none() {
+                                    mut_blocked = true
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !mut_blocked {
+                if mut_ready.is_empty() || unit < mut_ready {
+                    mut_ready = unit.clone()
+                }
+            }
+        }
+        if mut_ready.is_empty() {
+            fail core.Fault.new(.InternalError, "plan could not order condensed units")
+        }
+        planned.push(mut_ready.clone())
+        let next = Vec.new()
+        for unit in remaining {
+            if unit != mut_ready {
+                next.push(unit.clone())
+            }
+        }
+        remaining.clear()
+        for unit in next {
+            remaining.push(unit.clone())
+        }
+    }
+    planned
+}
+
+pub fn render_plan(units: Vec<str>) -> str fails { core.Fault } {
+    let out = std.bytes.Bytes.new()
+    for unit in units {
+        out.push_str("$unit\n")
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => fail core.Fault.new(.StoreError, "plan output is not valid UTF-8"),
+    }
+}

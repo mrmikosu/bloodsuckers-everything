@@ -242,6 +242,31 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "exec requires a project")
             }
             emit(run_exec(project, opt.args)?)
+        } else if op.name == "analyze" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "analyze requires a project")
+            }
+            emit(run_analyze(project)?)
+        } else if op.name == "plan" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "plan requires a project")
+            }
+            emit(run_plan(project)?)
+        } else if op.name == "profile" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "profile requires a project")
+            }
+            emit(run_profile(project, opt.args)?)
+        } else if op.name == "worth-it" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "worth-it requires a project")
+            }
+            emit(run_worth_it(project, opt.args)?)
+        } else if op.name == "obligations" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "obligations requires a project")
+            }
+            emit(run_obligations(project, opt.args)?)
         } else if op.name == "record" {
             let .Some(project) = find_project(opt.project, cwd) else {
                 fail core.Fault.field(.InvalidInput, "PATH", "record requires a project")
