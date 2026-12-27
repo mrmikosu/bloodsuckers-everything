@@ -54,6 +54,9 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "rollback", right: .Write, summary: "Restore the enabled snapshot unless the target changed" },
         Op { name: "mcp", right: .Admin, summary: "Serve the local MCP protocol over stdio" },
         Op { name: "result", right: .Read, summary: "Read a paginated stored result" },
+        Op { name: "audit", right: .Execute, summary: "Inspect an existing implementation without changing sources" },
+        Op { name: "spec", right: .Admin, summary: "Draft, approve, or read versioned CLI target cases" },
+        Op { name: "report", right: .Write, summary: "Export a machine-readable project report" },
     ]
 }
 

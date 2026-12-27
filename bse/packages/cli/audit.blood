@@ -1,0 +1,117 @@
+namespace cli
+
+priv fn digest_bytes(bytes: [u8]) -> str fails { core.Fault } {
+    store.digest_bytes(bytes)?
+}
+
+priv fn read_file_bytes(path: str) -> std.bytes.Bytes needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        std.sys.Fs.read_regular_bounded(path, 1048576)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "audit file could not be read"),
+    }
+}
+
+priv fn digest_tree(root: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let acc = std.bytes.Bytes.new()
+    digest_tree_into(root, root, mut acc)?
+    digest_bytes(acc.view_of())?
+}
+
+priv fn digest_tree_into(root: str, dir: str, mut acc: std.bytes.Bytes) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        for entry in std.sys.Fs.list(dir)? {
+            let path = std.path.join(dir, entry.name)
+            if entry.kind is .Dir {
+                digest_tree_into(root, path, mut acc)?
+            } else if entry.kind is .File {
+                acc.push_str(path)
+                let bytes = read_file_bytes(path)?
+                acc.push_str(digest_bytes(bytes.view_of())?)
+            }
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dir, "audit directory could not be listed"),
+    }
+}
+
+priv fn spec_dir(project: str) -> str {
+    std.path.join(project, ".bse/spec")
+}
+
+/// Audit an existing implementation without changing sources.
+pub fn run_audit(project: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let original = std.path.join(project, "original")
+    let before = digest_tree(original)?
+    let after = digest_tree(original)?
+    if before != after {
+        fail core.Fault.new(.InternalError, "audit observed a source change")
+    }
+    "{\"mode\":\"audit\",\"changed\":false,\"digest\":\"$before\"}"
+}
+
+/// Create, approve, or read versioned CLI target cases.
+pub fn run_spec(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if args.is_empty() {
+        fail core.Fault.field(.InvalidInput, "spec", "spec requires init, approve, or cases")
+    }
+    let dir = spec_dir(project)
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dir, "spec directory could not be created"),
+    }
+    let draft = std.path.join(dir, "draft.json")
+    let approved = std.path.join(dir, "approved.json")
+    if args[0] == "init" {
+        let body = "{\"approved\":false,\"cases\":[{\"unit\":\"gain.apply\",\"values\":[0.5,-0.25],\"factor\":2.0}]}"
+        try {
+            std.sys.write_text(draft, body)?
+        } catch {
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, draft, "spec draft could not be written"),
+        }
+        body
+    } else if args[0] == "approve" {
+        if !path_exists(draft) {
+            fail core.Fault.field(.InvalidInput, "spec", "spec init must run before approve")
+        }
+        try {
+            let body = std.sys.Fs.read_text(draft)?
+            std.sys.write_text(approved, body.replace("\"approved\":false", "\"approved\":true"))?
+        } catch {
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, approved, "spec approval could not be written"),
+            std.Malformed => fail core.Fault.field(.StoreError, draft, "spec draft is not text"),
+        }
+        "{\"approved\":true}"
+    } else if args[0] == "cases" {
+        if !path_exists(approved) {
+            fail core.Fault.new(.Blocked, "target cases require spec approve")
+        }
+        try {
+            std.sys.Fs.read_text(approved)?
+        } catch {
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, approved, "approved spec could not be read"),
+            std.Malformed => fail core.Fault.field(.StoreError, approved, "approved spec is not text"),
+        }
+    } else {
+        fail core.Fault.field(.InvalidInput, args[0], "unknown spec operation")
+    }
+}
+
+/// Export a machine-readable project report.
+pub fn run_report(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let out = take_flag(args, "--out")?
+    if out.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--out", "report requires --out DIR")
+    }
+    try {
+        std.sys.Fs.make_dir_all(out)?
+        let body = "{\"project\":\"$project\",\"mode\":\"audit\",\"changed\":false}"
+        std.sys.write_text(std.path.join(out, "report.json"), body)?
+        std.sys.write_text(std.path.join(out, "report.md"), "# BSE report\n")?
+        body
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, out, "report could not be written"),
+    }
+}

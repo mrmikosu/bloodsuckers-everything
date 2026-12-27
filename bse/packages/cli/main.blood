@@ -388,6 +388,21 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "result requires a project")
             }
             emit(run_result(project, opt.args)?)
+        } else if op.name == "audit" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "audit requires a project")
+            }
+            emit(run_audit(project)?)
+        } else if op.name == "spec" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "spec requires a project")
+            }
+            emit(run_spec(project, opt.args)?)
+        } else if op.name == "report" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "report requires a project")
+            }
+            emit(run_report(project, opt.args)?)
         } else {
             fail core.Fault.new(.InternalError, "registered command has no handler")
         }
