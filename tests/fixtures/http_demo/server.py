@@ -42,7 +42,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+    server = HTTPServer(("127.0.0.1", 8765), Handler)
+    server.allow_reuse_address = True
+    server.serve_forever()
 
 
 if __name__ == "__main__":

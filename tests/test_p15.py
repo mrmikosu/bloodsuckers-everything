@@ -79,16 +79,25 @@ class P15(unittest.TestCase):
             ["python3", str(project / "original" / "server.py")],
             cwd=project / "original",
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
         )
-        for _ in range(50):
+        for _ in range(100):
             try:
                 urlopen("http://127.0.0.1:8765/gain", timeout=0.2).read()
                 return proc
             except Exception:
-                time.sleep(0.05)
-        proc.kill()
-        raise AssertionError("local test server did not start")
+                if proc.poll() is not None:
+                    err = proc.stderr.read() if proc.stderr else ""
+                    raise AssertionError(f"local test server exited: {err}")
+                time.sleep(0.1)
+        err = ""
+        if proc.stderr:
+            proc.kill()
+            err = proc.stderr.read()
+        else:
+            proc.kill()
+        raise AssertionError(f"local test server did not start: {err}")
 
     def test_changed_http_body_is_detected(self):
         with tempfile.TemporaryDirectory() as tmp:

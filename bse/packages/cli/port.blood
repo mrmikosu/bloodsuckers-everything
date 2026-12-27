@@ -310,7 +310,13 @@ priv fn check_kind(project: str, kind: str, broken: bool, batch: bool, error: bo
         } else {
             write_bind(std.path.join(dir, "gain.c"), c_src(broken))?
             let _ = run_bind("clang", ["gain.c", "-o", "gain"], dir)?
-            run_bind("./gain", [], dir)?
+            let bin = try {
+                std.sys.Fs.resolve(std.path.join(dir, "gain"))?
+            } catch {
+                std.sys.IoError { .. } => std.path.join(dir, "gain"),
+            }
+            let _ = run_bind("/bin/chmod", ["755", bin.clone()], dir)?
+            run_bind(bin, [], dir)?
         }
         let compact = compact_out(output)
         if compact != "[1.0,-0.5]" && compact != "[1,-0.5]" {
