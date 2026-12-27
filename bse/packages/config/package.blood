@@ -1,0 +1,9 @@
+Package {
+    name: "config"
+    version: "0.1.0"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "core", caps: [] }
+        Dep { name: "yaml", source: .Blood, caps: [.Fs] }
+    ]
+}

@@ -1,0 +1,246 @@
+namespace config
+
+pub struct Settings {
+    pub name: str,
+    pub source: str,
+    pub target: str,
+    pub target_language: str,
+}
+
+priv fn fault(field: str, message: str) -> core.Fault {
+    core.Fault.field(.ConfigError, field, message)
+}
+
+priv fn root_of(doc: yaml.Doc) -> yaml.NodeId fails { core.Fault } {
+    let .Some(root) = doc.root_id() else {
+        fail fault("bse.yaml", "document is empty")
+    }
+    if doc.kind(root) != .Map {
+        fail fault("bse.yaml", "root must be a mapping")
+    }
+    root
+}
+
+priv fn child(doc: yaml.Doc, id: yaml.NodeId, key: str, path: str) -> yaml.NodeId fails { core.Fault } {
+    let .Some(found) = doc.get(id, key) else {
+        fail fault(path, "required field is missing")
+    }
+    found
+}
+
+priv fn text_of(doc: yaml.Doc, id: yaml.NodeId, path: str) -> str fails { core.Fault } {
+    let .Some(value) = doc.as_str(id) else {
+        fail fault(path, "expected a string")
+    }
+    if value.is_empty() {
+        fail fault(path, "must not be empty")
+    }
+    value
+}
+
+priv fn u64_of(doc: yaml.Doc, id: yaml.NodeId, path: str) -> u64 fails { core.Fault } {
+    let .Some(value) = doc.as_u64(id) else {
+        fail fault(path, "expected a positive integer")
+    }
+    value
+}
+
+priv fn f64_of(doc: yaml.Doc, id: yaml.NodeId, path: str) -> f64 fails { core.Fault } {
+    let .Some(value) = doc.as_f64(id) else {
+        fail fault(path, "expected a number")
+    }
+    value
+}
+
+priv fn bool_of(doc: yaml.Doc, id: yaml.NodeId, path: str) -> bool fails { core.Fault } {
+    let .Some(value) = doc.as_bool(id) else {
+        fail fault(path, "expected a boolean")
+    }
+    value
+}
+
+priv fn key_at(doc: yaml.Doc, map: yaml.NodeId, pair: u64) -> str fails { core.Fault } {
+    let .Some(node) = doc.at(map, pair * 2) else {
+        fail fault("bse.yaml", "mapping key is missing")
+    }
+    let .Some(key) = doc.as_str(node) else {
+        fail fault("bse.yaml", "mapping keys must be strings")
+    }
+    key
+}
+
+priv fn allowed(keys: Vec<str>, key: str) -> bool {
+    keys.contains(key)
+}
+
+priv fn reject_unknown(doc: yaml.Doc, map: yaml.NodeId, prefix: str, keys: Vec<str>) fails { core.Fault } {
+    if doc.kind(map) != .Map {
+        fail fault(if prefix.is_empty() { "bse.yaml" } else { prefix }, "expected a mapping")
+    }
+    for i in 0..doc.pair_count(map) {
+        let key = key_at(doc, map, i)?
+        if !allowed(keys, key) {
+            let path = if prefix.is_empty() { key } else { "$prefix.$key" }
+            fail fault(path, "unknown field")
+        }
+    }
+}
+
+priv fn require_positive(value: u64, path: str) fails { core.Fault } {
+    if value == 0 {
+        fail fault(path, "must be a positive integer")
+    }
+}
+
+priv fn require_quota(value: f64, path: str) fails { core.Fault } {
+    if value < 0.0 || value > 1.0 {
+        fail fault(path, "must be between 0 and 1")
+    }
+}
+
+priv fn check_adapters(doc: yaml.Doc, node: yaml.NodeId) fails { core.Fault } {
+    if doc.kind(node) != .Seq {
+        fail fault("agents.allowed_adapters", "expected a list")
+    }
+    if doc.child_count(node) == 0 {
+        fail fault("agents.allowed_adapters", "must not be empty")
+    }
+    for i in 0..doc.child_count(node) {
+        let .Some(item) = doc.at(node, i) else {
+            fail fault("agents.allowed_adapters", "list entry is missing")
+        }
+        let _ = text_of(doc, item, "agents.allowed_adapters")?
+    }
+}
+
+/// Parse and validate one `bse.yaml` document. Unknown keys name their field path.
+pub fn parse(text: str) -> Settings fails { core.Fault } {
+    let doc = try {
+        yaml.parse(text)?
+    } catch {
+        yaml.Error { .. } => fail fault("bse.yaml", "YAML could not be parsed"),
+    }
+    let root = root_of(doc)?
+    reject_unknown(doc, root, "", ["schema_version", "project", "analysis", "execution", "agents", "budget", "quality", "security"])?
+
+    let version = u64_of(doc, child(doc, root, "schema_version", "schema_version")?, "schema_version")?
+    if version != 1 {
+        fail fault("schema_version", "unsupported schema version")
+    }
+
+    let project = child(doc, root, "project", "project")?
+    reject_unknown(doc, project, "project", ["name", "source", "target", "target_language"])?
+    let name = text_of(doc, child(doc, project, "name", "project.name")?, "project.name")?
+    let source = text_of(doc, child(doc, project, "source", "project.source")?, "project.source")?
+    let target = text_of(doc, child(doc, project, "target", "project.target")?, "project.target")?
+    let language = text_of(doc, child(doc, project, "target_language", "project.target_language")?, "project.target_language")?
+    if source == target {
+        fail fault("project.target", "source and target must be different directories")
+    }
+    if language != "blood" {
+        fail fault("project.target_language", "only blood is supported")
+    }
+
+    let analysis = child(doc, root, "analysis", "analysis")?
+    reject_unknown(doc, analysis, "analysis", ["native_engine", "source_analysis", "runtime_recording", "sweep"])?
+    let engine = text_of(doc, child(doc, analysis, "native_engine", "analysis.native_engine")?, "analysis.native_engine")?
+    if engine != "zword" {
+        fail fault("analysis.native_engine", "only zword is supported")
+    }
+    let _ = bool_of(doc, child(doc, analysis, "source_analysis", "analysis.source_analysis")?, "analysis.source_analysis")?
+    let _ = bool_of(doc, child(doc, analysis, "runtime_recording", "analysis.runtime_recording")?, "analysis.runtime_recording")?
+    let sweep = text_of(doc, child(doc, analysis, "sweep", "analysis.sweep")?, "analysis.sweep")?
+    if sweep != "on_demand" && sweep != "always" && sweep != "never" {
+        fail fault("analysis.sweep", "must be on_demand, always, or never")
+    }
+
+    let execution = child(doc, root, "execution", "execution")?
+    reject_unknown(doc, execution, "execution", ["mode", "max_workers", "local_model_slots", "max_attempts_per_task", "lease_s", "heartbeat_s", "task_timeout_s", "run_timeout_s", "persistent_checkpoints"])?
+    let mode = text_of(doc, child(doc, execution, "mode", "execution.mode")?, "execution.mode")?
+    if mode != "hybrid" && mode != "auto" && mode != "swarm" {
+        fail fault("execution.mode", "must be hybrid, auto, or swarm")
+    }
+    let workers = u64_of(doc, child(doc, execution, "max_workers", "execution.max_workers")?, "execution.max_workers")?
+    require_positive(workers, "execution.max_workers")?
+    let slots = u64_of(doc, child(doc, execution, "local_model_slots", "execution.local_model_slots")?, "execution.local_model_slots")?
+    require_positive(slots, "execution.local_model_slots")?
+    let attempts = u64_of(doc, child(doc, execution, "max_attempts_per_task", "execution.max_attempts_per_task")?, "execution.max_attempts_per_task")?
+    require_positive(attempts, "execution.max_attempts_per_task")?
+    let lease = u64_of(doc, child(doc, execution, "lease_s", "execution.lease_s")?, "execution.lease_s")?
+    require_positive(lease, "execution.lease_s")?
+    let heartbeat = u64_of(doc, child(doc, execution, "heartbeat_s", "execution.heartbeat_s")?, "execution.heartbeat_s")?
+    require_positive(heartbeat, "execution.heartbeat_s")?
+    if heartbeat * 2 >= lease {
+        fail fault("execution.heartbeat_s", "must be less than half of execution.lease_s")
+    }
+    let task_timeout = u64_of(doc, child(doc, execution, "task_timeout_s", "execution.task_timeout_s")?, "execution.task_timeout_s")?
+    require_positive(task_timeout, "execution.task_timeout_s")?
+    let run_timeout = u64_of(doc, child(doc, execution, "run_timeout_s", "execution.run_timeout_s")?, "execution.run_timeout_s")?
+    require_positive(run_timeout, "execution.run_timeout_s")?
+    let _ = bool_of(doc, child(doc, execution, "persistent_checkpoints", "execution.persistent_checkpoints")?, "execution.persistent_checkpoints")?
+
+    let agents = child(doc, root, "agents", "agents")?
+    reject_unknown(doc, agents, "agents", ["provider", "model_routing", "independent_verifier", "allowed_adapters"])?
+    let _ = text_of(doc, child(doc, agents, "provider", "agents.provider")?, "agents.provider")?
+    let _ = text_of(doc, child(doc, agents, "model_routing", "agents.model_routing")?, "agents.model_routing")?
+    let _ = bool_of(doc, child(doc, agents, "independent_verifier", "agents.independent_verifier")?, "agents.independent_verifier")?
+    check_adapters(doc, child(doc, agents, "allowed_adapters", "agents.allowed_adapters")?)?
+
+    let budget = child(doc, root, "budget", "budget")?
+    reject_unknown(doc, budget, "budget", ["mode", "max_tokens", "context_mode", "cache", "deduplication"])?
+    let budget_mode = text_of(doc, child(doc, budget, "mode", "budget.mode")?, "budget.mode")?
+    if budget_mode != "strict" && budget_mode != "advisory" {
+        fail fault("budget.mode", "must be strict or advisory")
+    }
+    let tokens = u64_of(doc, child(doc, budget, "max_tokens", "budget.max_tokens")?, "budget.max_tokens")?
+    require_positive(tokens, "budget.max_tokens")?
+    let _ = text_of(doc, child(doc, budget, "context_mode", "budget.context_mode")?, "budget.context_mode")?
+    let _ = bool_of(doc, child(doc, budget, "cache", "budget.cache")?, "budget.cache")?
+    let _ = bool_of(doc, child(doc, budget, "deduplication", "budget.deduplication")?, "budget.deduplication")?
+
+    let quality = child(doc, root, "quality", "quality")?
+    reject_unknown(doc, quality, "quality", ["reference_match", "heldout_match", "fallback_ratio", "mutation_testing", "fuzzing", "differential_testing", "allow_unresolved_obligations"])?
+    require_quota(f64_of(doc, child(doc, quality, "reference_match", "quality.reference_match")?, "quality.reference_match")?, "quality.reference_match")?
+    require_quota(f64_of(doc, child(doc, quality, "heldout_match", "quality.heldout_match")?, "quality.heldout_match")?, "quality.heldout_match")?
+    require_quota(f64_of(doc, child(doc, quality, "fallback_ratio", "quality.fallback_ratio")?, "quality.fallback_ratio")?, "quality.fallback_ratio")?
+    let _ = bool_of(doc, child(doc, quality, "mutation_testing", "quality.mutation_testing")?, "quality.mutation_testing")?
+    let _ = bool_of(doc, child(doc, quality, "fuzzing", "quality.fuzzing")?, "quality.fuzzing")?
+    let _ = bool_of(doc, child(doc, quality, "differential_testing", "quality.differential_testing")?, "quality.differential_testing")?
+    let _ = bool_of(doc, child(doc, quality, "allow_unresolved_obligations", "quality.allow_unresolved_obligations")?, "quality.allow_unresolved_obligations")?
+
+    let security = child(doc, root, "security", "security")?
+    reject_unknown(doc, security, "security", ["sandbox", "network_default", "require_authorized_inputs", "cloud_export"])?
+    let _ = bool_of(doc, child(doc, security, "sandbox", "security.sandbox")?, "security.sandbox")?
+    let network = text_of(doc, child(doc, security, "network_default", "security.network_default")?, "security.network_default")?
+    if network != "deny" && network != "allow" {
+        fail fault("security.network_default", "must be deny or allow")
+    }
+    let _ = bool_of(doc, child(doc, security, "require_authorized_inputs", "security.require_authorized_inputs")?, "security.require_authorized_inputs")?
+    let _ = bool_of(doc, child(doc, security, "cloud_export", "security.cloud_export")?, "security.cloud_export")?
+
+    Settings { name: name, source: source, target: target, target_language: language }
+}
+
+/// Load and validate one configuration file.
+pub fn load_file(path: str) -> Settings needs { std.sys.Fs } fails { core.Fault } {
+    let present = try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+    if !present {
+        fail fault(path, "project configuration is missing")
+    }
+    let text = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail fault(path, "project configuration could not be read"),
+        std.Malformed { .. } => fail fault(path, "project configuration is not valid UTF-8"),
+    }
+    parse(text)?
+}
+
+/// Load and validate `bse.yaml` from a project directory.
+pub fn load_project(root: str) -> Settings needs { std.sys.Fs } fails { core.Fault } {
+    load_file(std.path.join(root, "bse.yaml"))?
+}

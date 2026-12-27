@@ -30,4 +30,4 @@ Ungepinnte Vergleiche (`--require-revision main`) enden mit `unpinned comparison
 
 ## Nächster Schritt
 
-P01 Blood-Prototyp auf macOS ARM64 ist im Paket `probe/p01` belegt. Linux-Proben bleiben offen, bis ein Linux-Host denselben Pin ausführt.
+P01 ist auf macOS ARM64 und Linux x86-64 belegt. Die Linux-Zeilen der Referenzmatrix bleiben `missing`, bis derselbe Rust-Anything-Pin auf einem Linux-Host die Hilfekatalogprobe ausführt.

@@ -1,0 +1,12 @@
+namespace core
+
+test "config errors exit 2 and name the field" {
+    let fault = Fault.field(.ConfigError, "execution.heartbeat_s", "must be less than half of lease_s")
+    assert fault.code.exit_code() == 2
+    assert fault.render().contains("execution.heartbeat_s")
+    assert fault.render().contains("CONFIG_ERROR")
+}
+
+test "missing tools exit 3" {
+    assert Code.ToolMissing.exit_code() == 3
+}

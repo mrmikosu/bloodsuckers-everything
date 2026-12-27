@@ -1,0 +1,107 @@
+namespace core
+
+/// Application error codes from the CLI and MCP contract.
+@derive(Copy, Eq, Show)
+pub enum Code {
+    Ok
+    Accepted
+    InvalidInput
+    ConfigError
+    ToolMissing
+    UnsupportedTarget
+    PolicyDenied
+    SandboxUnavailable
+    BuildFailed
+    DriverFailed
+    DiffFailed
+    GateFailed
+    Drift
+    BudgetLimit
+    Deadline
+    Blocked
+    Conflict
+    StaleLease
+    StaleCursor
+    StoreError
+    InternalError
+    Cancelled
+}
+
+/// Stable token written in diagnostics and JSON reports.
+pub fn Code.token(code: Code) -> str {
+    match code {
+        .Ok => "OK",
+        .Accepted => "ACCEPTED",
+        .InvalidInput => "INVALID_INPUT",
+        .ConfigError => "CONFIG_ERROR",
+        .ToolMissing => "TOOL_MISSING",
+        .UnsupportedTarget => "UNSUPPORTED_TARGET",
+        .PolicyDenied => "POLICY_DENIED",
+        .SandboxUnavailable => "SANDBOX_UNAVAILABLE",
+        .BuildFailed => "BUILD_FAILED",
+        .DriverFailed => "DRIVER_FAILED",
+        .DiffFailed => "DIFF_FAILED",
+        .GateFailed => "GATE_FAILED",
+        .Drift => "DRIFT",
+        .BudgetLimit => "BUDGET_LIMIT",
+        .Deadline => "DEADLINE",
+        .Blocked => "BLOCKED",
+        .Conflict => "CONFLICT",
+        .StaleLease => "STALE_LEASE",
+        .StaleCursor => "STALE_CURSOR",
+        .StoreError => "STORE_ERROR",
+        .InternalError => "INTERNAL_ERROR",
+        .Cancelled => "CANCELLED",
+    }
+}
+
+/// CLI exit status for a contract code.
+pub fn Code.exit_code(code: Code) -> u8 {
+    match code {
+        .Ok => 0,
+        .Accepted => 0,
+        .InvalidInput => 2,
+        .ConfigError => 2,
+        .ToolMissing => 3,
+        .UnsupportedTarget => 3,
+        .PolicyDenied => 4,
+        .SandboxUnavailable => 4,
+        .BuildFailed => 5,
+        .DriverFailed => 5,
+        .DiffFailed => 6,
+        .GateFailed => 6,
+        .Drift => 6,
+        .BudgetLimit => 7,
+        .Deadline => 7,
+        .Blocked => 7,
+        .Conflict => 8,
+        .StaleLease => 8,
+        .StaleCursor => 8,
+        .StoreError => 9,
+        .InternalError => 9,
+        .Cancelled => 130,
+    }
+}
+
+/// One rejected operation. `field` names the config or argument path when known.
+pub struct Fault {
+    pub code: Code,
+    pub message: str,
+    pub field: str,
+}
+
+pub fn Fault.new(code: Code, message: str) -> Fault {
+    Fault { code: code, message: message.clone(), field: "" }
+}
+
+pub fn Fault.field(code: Code, field: str, message: str) -> Fault {
+    Fault { code: code, message: message.clone(), field: field.clone() }
+}
+
+pub fn Fault.render(fault: Fault) -> str {
+    if fault.field.is_empty() {
+        "${fault.code.token()}: ${fault.message}"
+    } else {
+        "${fault.code.token()}: ${fault.field}: ${fault.message}"
+    }
+}

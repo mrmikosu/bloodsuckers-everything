@@ -1,0 +1,46 @@
+namespace registry
+
+@derive(Copy, Eq, Show)
+pub enum Right {
+    Read
+    Write
+    Execute
+    Admin
+}
+
+/// One registered operation. CLI help is generated from this table.
+pub struct Op {
+    pub name: str,
+    pub right: Right,
+    pub summary: str,
+}
+
+pub fn catalog() -> Vec<Op> {
+    [
+        Op { name: "init", right: .Admin, summary: "Create a project workspace without overwriting existing files" },
+        Op { name: "doctor", right: .Admin, summary: "Probe the runtime, toolchain, and project configuration" },
+    ]
+}
+
+pub fn find(name: str) -> Option<Op> {
+    for op in catalog() {
+        if op.name == name {
+            return .Some(op.clone())
+        }
+    }
+    .None
+}
+
+pub fn help_text() -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("bse [global options] <command> [arguments]\n")
+    out.push_str("Commands:\n")
+    for op in catalog() {
+        out.push_str("  ${op.name}  ${op.summary}\n")
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => "bse\n",
+    }
+}
