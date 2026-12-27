@@ -1,0 +1,118 @@
+namespace cli
+
+priv fn pause_path(project: str) -> str {
+    join(join(project, ".bse"), "paused")
+}
+
+priv fn checkpoint_path(project: str) -> str {
+    join(join(join(project, ".bse"), "checkpoints"), "migrate.json")
+}
+
+priv fn wrong_gain() -> str {
+    "namespace gain
+
+pub fn apply(values: Vec<f64>, factor: f64) -> Vec<f64> {
+    let out = Vec.new()
+    let i: u64 = 0
+    for value in values {
+        if i == 0 {
+            out.push(value * factor)
+        } else {
+            out.push(value)
+        }
+        i += 1
+    }
+    out
+}
+"
+}
+
+priv fn write_text(path: str, text: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        std.sys.write_text(path, text)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "migration file could not be written"),
+    }
+}
+
+priv fn paused(project: str) -> bool needs { std.sys.Fs } {
+    path_exists(pause_path(project))
+}
+
+priv fn fingerprint(unit: str, detail: str) -> str {
+    let pos = if detail.contains("[1]") { "[1]" } else { "none" }
+    "verify|DIFF_FAILED|$unit|$pos"
+}
+
+priv fn save_checkpoint(project: str, unit: str, attempts: u64, state: str, mark: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    let text = "{\"unit\":\"$unit\",\"attempts\":${std.text.show(attempts)},\"state\":\"$state\",\"fingerprint\":\"$mark\"}"
+    write_text(checkpoint_path(project), text)?
+}
+
+/// Pause new assignments and keep the current checkpoint.
+pub fn run_pause(project: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    write_text(pause_path(project), "paused\n")?
+    "paused"
+}
+
+/// Resume assignments after a pause.
+pub fn run_resume(project: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if path_exists(pause_path(project)) {
+        try {
+            std.sys.Fs.remove(pause_path(project))?
+        } catch {
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, pause_path(project), "pause marker could not be removed"),
+        }
+    }
+    "running"
+}
+
+/// Run one unit through a correcting or stagnating single-agent loop.
+pub fn run_migrate(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if paused(project) {
+        fail core.Fault.new(.Blocked, "run is paused")
+    }
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "migrate requires --unit ID")
+    }
+    let fault_first = flag_only(args, "--fault-first")
+    let stagnate = flag_only(args, "--stagnate")
+    let bridge_args = Vec.new()
+    bridge_args.push("--unit")
+    bridge_args.push(unit.clone())
+    let _ = run_bridge(project, bridge_args)?
+    if fault_first || stagnate {
+        write_text(std.path.join(bridge.port_dir(project, unit), "gain.blood"), wrong_gain())?
+    }
+    let replay_args = Vec.new()
+    replay_args.push("--unit")
+    replay_args.push(unit.clone())
+    replay_args.push("--port")
+    let attempts: u64 = 0
+    let last = ""
+    loop {
+        if attempts >= 5 {
+            fail core.Fault.new(.Blocked, "attempt limit reached")
+        }
+        attempts += 1
+        let _ = run_build(project, bridge_args)?
+        try {
+            let _ = run_replay(project, replay_args)?
+            save_checkpoint(project, unit, attempts, "completed", last)?
+            return "{\"unit\":\"$unit\",\"attempts\":${std.text.show(attempts)},\"state\":\"completed\",\"fingerprint\":\"$last\"}"
+        } catch {
+            core.Fault { code, message, field } => {
+                let mark = fingerprint(unit, message)
+                save_checkpoint(project, unit, attempts, "retry_wait", mark)?
+                if stagnate || (!last.is_empty() && last == mark) {
+                    fail core.Fault.new(.Blocked, "stagnating fingerprint $mark after ${std.text.show(attempts)} attempts")
+                }
+                last = mark
+                let _ = run_bridge(project, bridge_args)?
+                let _ = code
+                let _ = field
+            },
+        }
+    }
+}
