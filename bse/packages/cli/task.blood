@@ -1,0 +1,20 @@
+namespace cli
+
+/// Export or run one agent task.
+pub fn run_task(args: Vec<str>) -> str fails { core.Fault } {
+    if args.is_empty() {
+        fail core.Fault.field(.InvalidInput, "task", "task requires export or run")
+    }
+    let unit = take_flag(args, "--unit")?
+    if args[0] == "export" {
+        agent.export_task(unit)?
+    } else if args[0] == "run" {
+        let adapter = take_flag(args, "--adapter")?
+        if adapter.is_empty() {
+            fail core.Fault.field(.InvalidInput, "--adapter", "task run requires --adapter NAME")
+        }
+        agent.run_adapter(unit, adapter)?
+    } else {
+        fail core.Fault.field(.InvalidInput, args[0], "unknown task operation")
+    }
+}

@@ -14,6 +14,7 @@ Package {
         Dep { name: "bridge", caps: [.Fs, .Process, .Env] }
         Dep { name: "analyzer", caps: [.Fs, .Process, .Stdio, .Env, .Clock] }
         Dep { name: "native", caps: [.Fs, .Process, .Env] }
+        Dep { name: "agent", caps: [] }
         Dep { name: "sql", source: .Blood, caps: [.Clock] }
         Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
     ]

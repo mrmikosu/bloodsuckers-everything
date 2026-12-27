@@ -1,0 +1,29 @@
+namespace agent
+
+priv fn known_adapter(name: str) -> bool {
+    name == "manual" || name == "cli" || name == "exec" || name == "local" || name == "api"
+}
+
+priv fn obligation_id(unit: str) -> str {
+    "obl_$unit"
+}
+
+/// Export one deterministic dispatch task.
+pub fn export_task(unit: str) -> str fails { core.Fault } {
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "task export requires --unit ID")
+    }
+    "{\"v\":1,\"type\":\"dispatch\",\"unit\":\"$unit\",\"goal\":\"port $unit\",\"obligations\":[\"${obligation_id(unit)}\"],\"read_refs\":[\"$unit\"],\"write_paths\":[\"blood/$unit\"]}"
+}
+
+/// Run one simulated adapter without carrying a previous chat.
+pub fn run_adapter(unit: str, adapter: str) -> str fails { core.Fault } {
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "task run requires --unit ID")
+    }
+    if !known_adapter(adapter) {
+        fail core.Fault.field(.InvalidInput, "--adapter", "unknown adapter")
+    }
+    let chosen = if adapter == "exec" { "cli" } else { adapter.clone() }
+    "{\"v\":1,\"type\":\"result\",\"unit\":\"$unit\",\"adapter\":\"$chosen\",\"status\":\"proposed\",\"obligations\":[\"${obligation_id(unit)}\"],\"request_id\":\"req_$chosen\",\"context\":{\"unit\":\"$unit\"}}"
+}

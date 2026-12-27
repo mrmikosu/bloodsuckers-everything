@@ -41,6 +41,7 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "mutate", right: .Execute, summary: "Apply a required mutant and report whether the suite kills it" },
         Op { name: "cases", right: .Read, summary: "Report visible and hidden case counts" },
         Op { name: "verify", right: .Execute, summary: "Verify a unit against visible and hidden cases" },
+        Op { name: "task", right: .Write, summary: "Export or run one agent task through a named adapter" },
     ]
 }
 
