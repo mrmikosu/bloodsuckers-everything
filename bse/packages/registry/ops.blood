@@ -47,6 +47,7 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "migrate", right: .Write, summary: "Run one unit through the single-agent correction loop" },
         Op { name: "pause", right: .Write, summary: "Pause new assignments and keep the checkpoint" },
         Op { name: "resume", right: .Write, summary: "Resume assignments after a pause" },
+        Op { name: "swarm", right: .Write, summary: "Lease, lock, and journal work for simulated workers" },
     ]
 }
 

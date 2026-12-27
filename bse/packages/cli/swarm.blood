@@ -1,0 +1,207 @@
+namespace cli
+
+priv fn swarm_dir(project: str) -> str {
+    join(join(project, ".bse"), "swarm")
+}
+
+priv fn swarm_file(project: str, name: str) -> str {
+    join(swarm_dir(project), name)
+}
+
+priv fn swarm_write(path: str, text: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        std.sys.Fs.make_dir_all(swarm_dir_from(path))?
+        std.sys.write_text(path, text)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "swarm state could not be written"),
+    }
+}
+
+priv fn swarm_dir_from(path: str) -> str {
+    try {
+        std.path.parent(path)?
+    } catch {
+        NotFound => path.clone(),
+    }
+}
+
+priv fn swarm_read(path: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if !path_exists(path) {
+        return ""
+    }
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "swarm state could not be read"),
+        std.Malformed { .. } => fail core.Fault.field(.StoreError, path, "swarm state is not valid UTF-8"),
+    }
+}
+
+priv fn parse_u64_flag(text: str, field: str) -> u64 fails { core.Fault } {
+    try {
+        std.num.parse_u64(text)?
+    } catch {
+        std.Malformed => fail core.Fault.field(.InvalidInput, field, "expected an integer"),
+        std.Overflow => fail core.Fault.field(.InvalidInput, field, "expected an integer"),
+    }
+}
+
+priv fn prefixes_overlap(a: str, b: str) -> bool {
+    a == b || a.starts_with("$b/") || b.starts_with("$a/")
+}
+
+priv fn crash_after_commit() -> bool needs { std.sys.Env } {
+    if std.sys.Env.var("BSE_CRASH_AFTER_COMMIT") is .Some(value) {
+        value == "1"
+    } else {
+        false
+    }
+}
+
+priv fn current_commits(project: str) -> u64 needs { std.sys.Fs } fails { core.Fault } {
+    let text = swarm_read(swarm_file(project, "commits"))?
+    if text.is_empty() {
+        0
+    } else {
+        parse_u64_flag(text.trim(), "commits")?
+    }
+}
+
+priv fn bill_usage(project: str, task: str, epoch: str, actual: str) -> () needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let (db, _) = open_project_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            sql.exec_script("PRAGMA busy_timeout = 5000")?
+            store.migrate()?
+            let request = "late-$task-$epoch"
+            let reserved = budget.reserve(project, "run", "task-$task-$epoch", request, "100", "500000")?
+            let doc = std.json.Value.parse(reserved)?
+            let id = if doc.get("id")? .as_str() is .Some(value) { value.clone() } else { "res_$request" }
+            let _ = budget.settle(id, actual)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.json.Bad { .. } => fail core.Fault.new(.StoreError, "late usage could not be billed"),
+        std.NotFound => fail core.Fault.new(.StoreError, "late usage could not be billed"),
+        _ => fail core.Fault.new(.StoreError, "late usage store could not be opened"),
+    }
+}
+
+/// Coordinate simulated workers, leases, locks, and the integration journal.
+pub fn run_swarm(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Clock, std.sys.Env, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if args.is_empty() {
+        fail core.Fault.field(.InvalidInput, "swarm", "swarm requires an operation")
+    }
+    try {
+        std.sys.Fs.make_dir_all(swarm_dir(project))?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, swarm_dir(project), "swarm directory could not be created"),
+    }
+    if args[0] == "start" {
+        let workers = take_flag(args, "--workers")?
+        if workers.is_empty() {
+            fail core.Fault.field(.InvalidInput, "--workers", "swarm start requires --workers N")
+        }
+        let count = parse_u64_flag(workers, "--workers")?
+        if count < 4 {
+            fail core.Fault.field(.InvalidInput, "--workers", "swarm requires at least four workers")
+        }
+        swarm_write(swarm_file(project, "workers"), workers)?
+        let limit = take_flag(args, "--limit")?
+        if !limit.is_empty() {
+            swarm_write(swarm_file(project, "limit"), limit)?
+        }
+        if swarm_read(swarm_file(project, "commits"))?.is_empty() {
+            swarm_write(swarm_file(project, "commits"), "0")?
+        }
+        "{\"workers\":$workers,\"state\":\"running\"}"
+    } else if args[0] == "reserve" {
+        let worker = take_flag(args, "--worker")?
+        let request = take_flag(args, "--request")?
+        let ceiling = take_flag(args, "--ceiling")?
+        let limit = swarm_read(swarm_file(project, "limit"))?
+        let chosen = if limit.is_empty() { "500000" } else { limit.trim() }
+        let (db, _) = open_project_store(project)?
+        try {
+            provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+                sql.exec_script("PRAGMA busy_timeout = 5000")?
+                store.migrate()?
+                budget.reserve(project, "run", "task-$worker-$request", request, ceiling, chosen)?
+            }
+        } catch {
+            core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+            _ => fail core.Fault.new(.StoreError, "swarm reservation could not be opened"),
+        }
+    } else if args[0] == "lease" || args[0] == "reassign" {
+        let task = take_flag(args, "--task")?
+        let worker = take_flag(args, "--worker")?
+        if task.is_empty() || worker.is_empty() {
+            fail core.Fault.field(.InvalidInput, "swarm", "lease requires --task and --worker")
+        }
+        let current = swarm_read(swarm_file(project, "lease-$task"))?
+        let epoch: u64 = 1
+        if !current.is_empty() {
+            let parts = current.trim().split(" ")
+            if parts.len() >= 2 {
+                epoch = parse_u64_flag(parts[1], "epoch")? + 1
+            }
+        }
+        swarm_write(swarm_file(project, "lease-$task"), "$worker $epoch")?
+        "{\"task\":\"$task\",\"worker\":\"$worker\",\"epoch\":${std.text.show(epoch)}}"
+    } else if args[0] == "complete" {
+        let task = take_flag(args, "--task")?
+        let worker = take_flag(args, "--worker")?
+        let epoch = take_flag(args, "--epoch")?
+        let actual = take_flag(args, "--actual")?
+        let current = swarm_read(swarm_file(project, "lease-$task"))?
+        let parts = current.trim().split(" ")
+        if parts.len() < 2 || parts[0] != worker || parts[1] != epoch {
+            if !actual.is_empty() {
+                bill_usage(project, task, epoch, actual)?
+            }
+            fail core.Fault.new(.StaleLease, "late epoch rejected")
+        }
+        "{\"task\":\"$task\",\"epoch\":$epoch,\"state\":\"staged\"}"
+    } else if args[0] == "lock" {
+        let worker = take_flag(args, "--worker")?
+        let path = take_flag(args, "--path")?
+        let existing = swarm_read(swarm_file(project, "locks"))?
+        for line in existing.lines() {
+            if line.is_empty() {
+                continue
+            }
+            let parts = line.split("|")
+            if parts.len() >= 2 && parts[0] != worker && prefixes_overlap(parts[1], path) {
+                fail core.Fault.new(.Conflict, "write set is locked")
+            }
+        }
+        let next = if existing.is_empty() { "$worker|$path\n" } else { "$existing$worker|$path\n" }
+        swarm_write(swarm_file(project, "locks"), next)?
+        "{\"worker\":\"$worker\",\"path\":\"$path\",\"state\":\"locked\"}"
+    } else if args[0] == "commit" {
+        let task = take_flag(args, "--task")?
+        if task.is_empty() {
+            fail core.Fault.field(.InvalidInput, "--task", "commit requires --task ID")
+        }
+        let marker = swarm_file(project, "committed-$task")
+        if path_exists(marker) {
+            let count = current_commits(project)?
+            return "{\"task\":\"$task\",\"commits\":${std.text.show(count)}}"
+        }
+        swarm_write(marker, "committed\n")?
+        let count = current_commits(project)? + 1
+        swarm_write(swarm_file(project, "commits"), std.text.show(count))?
+        if crash_after_commit() {
+            fail core.Fault.new(.StoreError, "crash after commit")
+        }
+        "{\"task\":\"$task\",\"commits\":${std.text.show(count)}}"
+    } else if args[0] == "recover" {
+        let count = current_commits(project)?
+        "{\"commits\":${std.text.show(count)},\"state\":\"recovered\"}"
+    } else if args[0] == "status" {
+        let count = current_commits(project)?
+        "{\"commits\":${std.text.show(count)}}"
+    } else {
+        fail core.Fault.field(.InvalidInput, args[0], "unknown swarm operation")
+    }
+}

@@ -17,6 +17,7 @@ test "init and doctor are registered" {
     assert find("resume").is_some()
     assert find("budget").is_some()
     assert find("context").is_some()
+    assert find("swarm").is_some()
     let help = help_text()
     assert help.contains("init")
     assert help.contains("doctor")
