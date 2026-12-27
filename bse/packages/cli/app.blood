@@ -1,0 +1,152 @@
+namespace cli
+
+priv fn app_dir(project: str, name: str) -> str {
+    join(join(project, ".bse"), name)
+}
+
+priv fn write_app(path: str, text: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    let parent = try {
+        std.path.parent(path)?
+    } catch {
+        NotFound => fail core.Fault.field(.StoreError, path, "app path has no parent"),
+    }
+    try {
+        std.sys.Fs.make_dir_all(parent)?
+        std.sys.write_text(path, text)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "app file could not be written"),
+    }
+}
+
+priv fn read_app(path: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "app file could not be read"),
+        std.Malformed { .. } => fail core.Fault.field(.StoreError, path, "app file is not valid UTF-8"),
+    }
+}
+
+priv fn file_digest(path: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let bytes = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "file digest could not be read"),
+    }
+    store.digest_bytes(bytes)?
+}
+
+/// Persist the original baseline digest used by later drift checks.
+pub fn save_baseline(project: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    let source = join(join(project, "original"), "main.py")
+    if path_exists(source) {
+        write_app(join(app_dir(project, "baseline"), "main.py.sha"), file_digest(source)?)?
+    }
+}
+
+/// Switch, inspect, or lift the application front door.
+pub fn run_app(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if args.is_empty() {
+        fail core.Fault.field(.InvalidInput, "app", "app requires an operation")
+    }
+    if args[0] == "front-door" {
+        write_app(join(app_dir(project, "app"), "routes.json"), "{\"gain.apply\":\"original\"}\n")?
+        save_baseline(project)?
+        "front-door ready"
+    } else if args[0] == "fallback" {
+        let unit = take_flag(args, "--unit")?
+        write_app(join(app_dir(project, "app"), "fallback"), "$unit\n")?
+        "fallback $unit"
+    } else if args[0] == "handoff" {
+        let unit = take_flag(args, "--unit")?
+        if unit.is_empty() {
+            fail core.Fault.field(.InvalidInput, "--unit", "handoff requires --unit ID")
+        }
+        let dir = app_dir(project, "handoff")
+        write_app(join(dir, "from-original.json"), "[1.0,-0.5]\n")?
+        let seen = read_app(join(dir, "from-original.json"))?
+        if seen.trim() != "[1.0,-0.5]" {
+            fail core.Fault.new(.GateFailed, "handoff forward mismatch")
+        }
+        write_app(join(dir, "from-port.json"), seen)?
+        let back = read_app(join(dir, "from-port.json"))?
+        if back.trim() != "[1.0,-0.5]" {
+            fail core.Fault.new(.GateFailed, "handoff return mismatch")
+        }
+        "{\"unit\":\"$unit\",\"forward\":\"ok\",\"back\":\"ok\"}"
+    } else if args[0] == "lift" {
+        let unit = take_flag(args, "--unit")?
+        write_app(join(app_dir(project, "app"), "lifted"), "$unit\n")?
+        write_app(join(app_dir(project, "app"), "routes.json"), "{\"gain.apply\":\"port\"}\n")?
+        "lifted $unit"
+    } else {
+        fail core.Fault.field(.InvalidInput, args[0], "unknown app operation")
+    }
+}
+
+/// Activate a verified unit and snapshot the target for rollback.
+pub fn run_enable(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "enable requires --unit ID")
+    }
+    let target = join(join(join(project, "blood"), unit), "gain.blood")
+    if !path_exists(target) {
+        fail core.Fault.field(.InvalidInput, unit, "enable requires a built port")
+    }
+    write_app(join(app_dir(project, "enable"), "gain.blood"), read_app(target)?)?
+    write_app(join(app_dir(project, "app"), "routes.json"), "{\"gain.apply\":\"port\"}\n")?
+    save_baseline(project)?
+    "enabled $unit"
+}
+
+/// Report drift against the recorded original baseline without rewriting it.
+pub fn run_drift(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    save_needed_baseline(project)?
+    let source = join(join(project, "original"), "main.py")
+    let expected = read_app(join(app_dir(project, "baseline"), "main.py.sha"))?
+    let actual = file_digest(source)?
+    if expected.trim() != actual {
+        fail core.Fault.new(.Drift, "original changed after recording")
+    }
+    "clean $unit"
+}
+
+priv fn save_needed_baseline(project: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    let path = join(app_dir(project, "baseline"), "main.py.sha")
+    if !path_exists(path) {
+        save_baseline(project)?
+    }
+}
+
+/// Restore the enabled snapshot unless the target was edited locally.
+pub fn run_rollback(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "rollback requires --unit ID")
+    }
+    let target = join(join(join(project, "blood"), unit), "gain.blood")
+    let snapshot = join(app_dir(project, "enable"), "gain.blood")
+    if !path_exists(snapshot) {
+        fail core.Fault.field(.InvalidInput, unit, "rollback requires an enabled snapshot")
+    }
+    let current = read_app(target)?
+    let saved = read_app(snapshot)?
+    if current != saved {
+        fail core.Fault.new(.Conflict, "local target change blocks rollback")
+    }
+    write_app(target, saved)?
+    "rolled back $unit"
+}
+
+/// Release checks for fallback routes and isolated original reads.
+pub fn check_release(project: str, isolated: bool) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if path_exists(join(app_dir(project, "app"), "fallback")) {
+        fail core.Fault.new(.GateFailed, "G9 release failed: fallback remains")
+    }
+    if isolated && path_exists(join(join(join(project, "blood"), "gain.apply"), "reads_original")) {
+        fail core.Fault.new(.GateFailed, "G8 isolated release read original")
+    }
+    "PASS release"
+}

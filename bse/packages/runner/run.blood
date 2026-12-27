@@ -34,12 +34,9 @@ pub fn execute(req: Request) -> str needs { std.sys.Fs, std.sys.Process, std.sys
         fail core.Fault.field(.InvalidInput, "--timeout", "must be a positive integer")
     }
     let original = std.path.join(req.project, "original")
-    try {
-        if !std.sys.Fs.exists(original)? {
-            fail core.Fault.field(.InvalidInput, original, "project original directory is missing")
-        }
+    let original_present = try {
+        std.sys.Fs.exists(original)?
     } catch {
-        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
         std.sys.IoError { .. } => fail core.Fault.field(.StoreError, original, "project original directory could not be inspected"),
     }
     let work_root = std.path.join(std.path.join(req.project, ".bse"), "worktrees")
@@ -49,7 +46,9 @@ pub fn execute(req: Request) -> str needs { std.sys.Fs, std.sys.Process, std.sys
     } catch {
         std.sys.IoError { .. } => fail core.Fault.field(.StoreError, work, "worktree could not be created"),
     }
-    copy_tree(original, work)?
+    if original_present {
+        copy_tree(original, work)?
+    }
     if !req.case_json.is_empty() {
         try {
             std.sys.write_text(std.path.join(work, "case.json"), req.case_json)?
@@ -57,7 +56,8 @@ pub fn execute(req: Request) -> str needs { std.sys.Fs, std.sys.Process, std.sys
             std.sys.IoError { .. } => fail core.Fault.field(.StoreError, work, "case input could not be written"),
         }
     }
-    let cmd = isolate_command(req.program, req.args, work, original, req.sandbox, req.deny_network)?
+    let isolate_original = if original_present { original } else { work.clone() }
+    let cmd = isolate_command(req.program, req.args, work, isolate_original, req.sandbox, req.deny_network)?
     std.sys.timeout(mut cmd, req.timeout_s * 1_000_000_000)
     try {
         let out = std.sys.Process.run_status(cmd)?

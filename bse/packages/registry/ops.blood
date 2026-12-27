@@ -48,6 +48,10 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "pause", right: .Write, summary: "Pause new assignments and keep the checkpoint" },
         Op { name: "resume", right: .Write, summary: "Resume assignments after a pause" },
         Op { name: "swarm", right: .Write, summary: "Lease, lock, and journal work for simulated workers" },
+        Op { name: "app", right: .Write, summary: "Build the front door, handoff, fallback, or isolated lift" },
+        Op { name: "enable", right: .Write, summary: "Activate a verified unit and snapshot the target" },
+        Op { name: "drift", right: .Read, summary: "Compare the current original against the recorded baseline" },
+        Op { name: "rollback", right: .Write, summary: "Restore the enabled snapshot unless the target changed" },
     ]
 }
 

@@ -95,6 +95,10 @@ priv fn replay_port_case(project: str, unit: str, case_id: str) -> str needs { s
 
 /// Verify a unit against visible and hidden cases.
 pub fn run_verify(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let scope = take_flag(args, "--scope")?
+    if scope == "release" {
+        return check_release(project, flag_only(args, "--isolated"))?
+    }
     let unit = take_flag(args, "--unit")?
     if unit.is_empty() {
         fail core.Fault.field(.InvalidInput, "--unit", "verify requires --unit ID")

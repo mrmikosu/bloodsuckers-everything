@@ -332,6 +332,26 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "swarm requires a project")
             }
             emit(run_swarm(project, opt.args)?)
+        } else if op.name == "app" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "app requires a project")
+            }
+            emit(run_app(project, opt.args)?)
+        } else if op.name == "enable" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "enable requires a project")
+            }
+            emit(run_enable(project, opt.args)?)
+        } else if op.name == "drift" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "drift requires a project")
+            }
+            emit(run_drift(project, opt.args)?)
+        } else if op.name == "rollback" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "rollback requires a project")
+            }
+            emit(run_rollback(project, opt.args)?)
         } else if op.name == "fuzz" {
             let .Some(project) = find_project(opt.project, cwd) else {
                 fail core.Fault.field(.InvalidInput, "PATH", "fuzz requires a project")

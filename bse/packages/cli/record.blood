@@ -54,7 +54,7 @@ pub fn run_record(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.s
         std.sys.IoError { .. } => fail core.Fault.field(.InvalidInput, inputs, "inputs file could not be read"),
         std.Malformed => fail core.Fault.field(.InvalidInput, inputs, "inputs file is not valid UTF-8"),
     }
-    try {
+    let recorded = try {
         provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
             store.migrate()?
             recorder.record_unit(project, objects, unit, text, settings.task_timeout_s, settings.sandbox, settings.network_deny)?
@@ -63,6 +63,8 @@ pub fn run_record(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.s
         core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
         _ => fail core.Fault.new(.StoreError, "recorder could not open the project store"),
     }
+    save_baseline(project)?
+    recorded
 }
 
 priv fn run_replay_or_diff(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
