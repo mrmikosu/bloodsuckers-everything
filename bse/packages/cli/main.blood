@@ -408,6 +408,11 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "bench requires a project")
             }
             emit(run_bench(project, opt.args)?)
+        } else if op.name == "release" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "release requires a project")
+            }
+            emit(run_release(project, cwd)?)
         } else {
             fail core.Fault.new(.InternalError, "registered command has no handler")
         }

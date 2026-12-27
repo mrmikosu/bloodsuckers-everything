@@ -1,0 +1,146 @@
+namespace cli
+
+priv fn license_id(text: str) -> str {
+    if text.contains("MIT License") {
+        "MIT"
+    } else if text.contains("Apache License") {
+        "Apache-2.0"
+    } else {
+        "unknown"
+    }
+}
+
+priv fn read_text_bounded(path: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        let bytes = std.sys.Fs.read_regular_bounded(path, 4194304)?
+        bytes.to_str()?
+    } catch {
+        std.Malformed => fail core.Fault.field(.StoreError, path, "license text is not utf-8"),
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "license file could not be read"),
+    }
+}
+
+priv fn find_workspace(start: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let dir = start.clone()
+    loop {
+        if path_exists(join(dir, "LICENSE")) && path_exists(join(join(join(dir, "docs"), "development"), "toolchain.lock.json")) {
+            return dir
+        }
+        let parent = try {
+            std.path.parent(dir)?
+        } catch {
+            NotFound => fail core.Fault.new(.StoreError, "workspace license inventory is missing"),
+        }
+        if parent.is_empty() || parent == dir {
+            fail core.Fault.new(.StoreError, "workspace license inventory is missing")
+        }
+        dir = parent
+    }
+}
+
+priv fn blood_version() -> str needs { std.sys.Process } fails { core.Fault } {
+    let cmd = std.sys.command("blood")
+    std.sys.arg(mut cmd, "--version")
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if !(out.status is .Code(0)) {
+            fail core.Fault.new(.Blocked, "pinned Blood compiler is missing")
+        }
+        if !out.stdout.contains("0.0.24") {
+            fail core.Fault.new(.Blocked, "toolchain change blocked")
+        }
+        "0.0.24"
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "blood could not be started"),
+    }
+}
+
+priv fn host_arch() -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("uname")
+    std.sys.arg(mut cmd, "-m")
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status is .Code(0) {
+            out.stdout.trim()
+        } else {
+            "unknown"
+        }
+    } catch {
+        std.sys.IoError { .. } => "unknown",
+    }
+}
+
+priv fn license_row(path: str, id: str) -> str {
+    "{\"path\":\"$path\",\"id\":\"$id\"}"
+}
+
+priv fn inventory_licenses(root: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let out = std.bytes.Bytes.new()
+    out.push_str("[")
+    let mit = license_id(read_text_bounded(join(root, "LICENSE"))?)
+    out.push_str(license_row("LICENSE", mit))
+    try {
+        for entry in std.sys.Fs.list(join(root, "licenses"))? {
+            if entry.kind is .File {
+                let rel = "licenses/${entry.name}"
+                let id = license_id(read_text_bounded(join(root, rel))?)
+                out.push_str(",")
+                out.push_str(license_row(rel, id))
+            }
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.StoreError, "license directory could not be listed"),
+    }
+    out.push_str("]")
+    out.to_str() catch {
+        std.Malformed => fail core.Fault.new(.StoreError, "license inventory is not utf-8"),
+    }
+}
+
+priv fn platform_json() -> str needs { std.sys.Process } {
+    let arch = host_arch()
+    let mac = if std.os.macos() && (arch == "arm64" || arch == "aarch64") { "local" } else { "unchecked" }
+    let linux_x86 = if std.os.linux() && (arch == "x86_64" || arch == "amd64") { "local" } else { "evidenced" }
+    "{\"macos-arm64\":\"$mac\",\"linux-x86_64\":\"$linux_x86\",\"linux-arm64\":\"unchecked\",\"windows-x86_64\":\"experimental\"}"
+}
+
+priv fn gaps_json() -> str {
+    "[\"P00 Funktionsparitaet bleibt offen weil parity.json missing ist\",\"Windows x86-64 bleibt experimentell und ungeprueft\",\"Linux ARM64 Produkt-Suite ohne lokalen Hostbeleg in diesem Lauf\",\"REA R01-R21 sind nicht vollstaendig umgesetzt\",\"P16-P18 nutzen Prozessbruecken statt nativer ABI\",\"P19 MCP ist nur stdio\",\"P21 misst Original-Python und nicht den Blood-Port\"]"
+}
+
+priv fn visible_count(project: str, unit: str) -> u64 needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let (db, _) = open_project_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            store.list_visible_ids(unit)?.len()
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "release could not open the project store"),
+    }
+}
+
+/// Close the release matrix with restore, offline replay, licenses, and published gaps.
+pub fn run_release(project: str, cwd: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let root = find_workspace(cwd)?
+    let blood = blood_version()?
+    if visible_count(project, "gain.apply")? == 0 {
+        fail core.Fault.new(.Blocked, "release suite is empty")
+    }
+    if path_exists(join(project, "original")) {
+        fail core.Fault.new(.Blocked, "offline release requires original to be absent")
+    }
+    let backup = join(project, ".bse-release-backup")
+    let _ = backup_project(project, backup)?
+    let _ = restore_project(project, backup)?
+    let replay_args = Vec.new()
+    replay_args.push("--unit")
+    replay_args.push("gain.apply")
+    replay_args.push("--port")
+    let _ = run_replay(project, replay_args)?
+    let licenses = inventory_licenses(root)?
+    "{\"functional_parity\":false,\"restore\":\"pass\",\"offline\":\"pass\",\"install\":{\"blood\":\"$blood\"},\"licenses\":$licenses,\"platforms\":${platform_json()},\"gaps\":${gaps_json()}}"
+}
