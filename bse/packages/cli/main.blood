@@ -257,6 +257,21 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "diff requires a project")
             }
             emit(run_diff(project, opt.args)?)
+        } else if op.name == "bridge" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "bridge requires a project")
+            }
+            emit(run_bridge(project, opt.args)?)
+        } else if op.name == "build" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "build requires a project")
+            }
+            emit(run_build(project, opt.args)?)
+        } else if op.name == "gate" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "gate requires a project")
+            }
+            emit(run_gate(project, opt.args)?)
         } else {
             fail core.Fault.new(.InternalError, "registered command has no handler")
         }

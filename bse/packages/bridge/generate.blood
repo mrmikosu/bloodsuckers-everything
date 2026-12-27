@@ -1,0 +1,127 @@
+namespace bridge
+
+priv fn unit_dir(project: str, unit: str) -> str {
+    std.path.join(std.path.join(project, "blood"), unit)
+}
+
+priv fn write_file(path: str, text: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        std.sys.write_text(path, text)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "bridge file could not be written"),
+    }
+}
+
+priv fn package_text() -> str {
+    "Package {
+    name: \"gain_apply\"
+    version: \"0.1.0\"
+    entry: \"gain.main\"
+    caps: [.Fs, .Stdio]
+}
+"
+}
+
+priv fn gain_text() -> str {
+    "namespace gain
+
+/// Multiply every measurement by `factor`.
+pub fn apply(values: Vec<f64>, factor: f64) -> Vec<f64> {
+    let out = Vec.new()
+    for value in values {
+        out.push(value * factor)
+    }
+    out
+}
+"
+}
+
+priv fn main_text() -> str {
+    "namespace gain
+
+priv fn as_f64(value: std.json.Value) -> f64 fails { std.Malformed } {
+    if value.as_f64() is .Some(n) {
+        n
+    } else {
+        fail std.Malformed { at: 0 }
+    }
+}
+
+priv fn observation_ok(values: Vec<f64>) -> str {
+    let items = std.bytes.Bytes.new()
+    items.push_str(\"[\")
+    let i: u64 = 0
+    for value in values {
+        if i > 0 {
+            items.push_str(\",\")
+        }
+        items.push_str(\"$${value}\")
+        i += 1
+    }
+    items.push_str(\"]\")
+    let body = items.to_str() catch {
+        std.Malformed => \"[]\",
+    }
+    \"{\\\"kind\\\":\\\"return\\\",\\\"value\\\":$$body,\\\"effects\\\":[]}\"
+}
+
+priv fn observation_err() -> str {
+    \"{\\\"kind\\\":\\\"error\\\",\\\"class\\\":\\\"TypeError\\\",\\\"code\\\":\\\"invalid_factor\\\",\\\"effects\\\":[]}\"
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        let text = std.sys.Fs.read_text(\"case.json\")?
+        let req = std.json.Value.parse(text)?
+        let args = req.get(\"args\")?
+        let values_json = args.at(0)?
+        let factor_json = args.at(1)?
+        if factor_json.as_f64() is .None {
+            std.sys.Stdio.write_out(\"$${observation_err()}\\n\")?
+            return 0
+        }
+        let factor = as_f64(factor_json)?
+        let values = Vec.new()
+        if values_json is .List(items) {
+            for i in 0..items.len() {
+                values.push(as_f64(items.get(i))?)
+            }
+        } else {
+            return 2
+        }
+        std.sys.Stdio.write_out(\"$${observation_ok(apply(values, factor))}\\n\")?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 2,
+        std.json.Bad { .. } => 2,
+        NotFound { .. } => 2,
+    }
+}
+"
+}
+
+/// Generate a manual Blood port for `gain.apply`.
+pub fn write_unit(project: str, unit: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if unit != "gain.apply" {
+        fail core.Fault.field(.UnsupportedTarget, unit, "only gain.apply is generated in P06")
+    }
+    let dir = unit_dir(project, unit)
+    try {
+        std.sys.Fs.make_dir_all(dir)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dir, "bridge directory could not be created"),
+    }
+    write_file(std.path.join(dir, "package.blood"), package_text())?
+    write_file(std.path.join(dir, "gain.blood"), gain_text())?
+    write_file(std.path.join(dir, "main.blood"), main_text())?
+    "bridged $unit"
+}
+
+pub fn port_dir(project: str, unit: str) -> str {
+    unit_dir(project, unit)
+}
+
+pub fn artifact_path(project: str, unit: str) -> str {
+    std.path.join(std.path.join(std.path.join(project, ".bse"), "ports"), unit)
+}

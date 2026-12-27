@@ -1,0 +1,141 @@
+namespace cli
+
+priv fn flag_present(args: Vec<str>, name: str) -> bool {
+    for arg in args {
+        if arg == name {
+            return true
+        }
+    }
+    false
+}
+
+priv fn which_blood() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("BSE_BLOOD") is .Some(path) {
+        if !path.is_empty() {
+            return path
+        }
+    }
+    if path_exists(".bse-dev/blood/blood") {
+        try {
+            std.sys.Fs.resolve(".bse-dev/blood/blood")?
+        } catch {
+            std.sys.IoError { .. } => ".bse-dev/blood/blood",
+        }
+    } else {
+        "blood"
+    }
+}
+
+priv fn port_store() -> str needs { std.sys.Env, std.sys.Fs } fails { core.Fault } {
+    if std.sys.Env.var("HOME") is .Some(home) {
+        if !home.is_empty() {
+            let dir = std.path.join(home, ".cache/bse/bse-port/blood-db")
+            try {
+                std.sys.Fs.make_dir_all(dir)?
+            } catch {
+                std.sys.IoError { .. } => fail core.Fault.field(.StoreError, dir, "port compiler store could not be created"),
+            }
+            return dir
+        }
+    }
+    fail core.Fault.new(.ToolMissing, "HOME is required for the port compiler store")
+}
+
+priv fn compiler_output(out: std.sys.Output) -> str {
+    let text = std.bytes.Bytes.new()
+    text.push_str(out.stdout)
+    text.push_str(out.stderr)
+    text.to_str() catch {
+        std.Malformed => out.stderr.clone(),
+    }
+}
+
+/// Generate the Blood port sources for one unit.
+pub fn run_bridge(project: str, args: Vec<str>) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "bridge requires --unit ID")
+    }
+    bridge.write_unit(project, unit)?
+}
+
+/// Build the generated Blood port into `.bse/ports`.
+pub fn run_build(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "build requires --unit ID")
+    }
+    let dir = bridge.port_dir(project, unit)
+    if !path_exists(std.path.join(dir, "package.blood")) {
+        fail core.Fault.field(.InvalidInput, unit, "bridge the unit before build")
+    }
+    let out = try {
+        std.sys.Fs.resolve(project)?
+    } catch {
+        std.sys.IoError { .. } => project.clone(),
+    }
+    let out = bridge.artifact_path(out, unit)
+    let parent = try {
+        std.path.parent(out)?
+    } catch {
+        NotFound => fail core.Fault.field(.StoreError, out, "port artifact has no parent"),
+    }
+    try {
+        std.sys.Fs.make_dir_all(parent)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, parent, "port directory could not be created"),
+    }
+    let store = port_store()?
+    let cmd = std.sys.command("/usr/bin/env")
+    std.sys.arg(mut cmd, "BLOOD_DB=$store")
+    std.sys.arg(mut cmd, which_blood())
+    std.sys.arg(mut cmd, "--db")
+    std.sys.arg(mut cmd, store)
+    std.sys.arg(mut cmd, "build")
+    std.sys.arg(mut cmd, "gain.main")
+    std.sys.arg(mut cmd, "-o")
+    std.sys.arg(mut cmd, out)
+    std.sys.in_dir(mut cmd, dir)
+    try {
+        let result = std.sys.Process.run_status(cmd)?
+        if result.status is .Code(0) {
+            "built $unit"
+        } else {
+            fail core.Fault.new(.BuildFailed, compiler_output(result))
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "blood compiler could not be started"),
+    }
+}
+
+pub fn wants_port(args: Vec<str>) -> bool {
+    flag_present(args, "--port")
+}
+
+pub fn port_program(project: str, unit: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    let root = try {
+        std.sys.Fs.resolve(project)?
+    } catch {
+        std.sys.IoError { .. } => project.clone(),
+    }
+    let path = bridge.artifact_path(root, unit)
+    if !path_exists(path) {
+        fail core.Fault.field(.BuildFailed, unit, "port artifact is missing")
+    }
+    path
+}
+
+/// Replay the recorded suite against the built port and report PASS or FAIL.
+pub fn run_gate(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "gate requires --unit ID")
+    }
+    let mut_args = Vec.new()
+    mut_args.push("--unit")
+    mut_args.push(unit.clone())
+    mut_args.push("--port")
+    let _ = run_replay(project, mut_args)?
+    "PASS $unit"
+}

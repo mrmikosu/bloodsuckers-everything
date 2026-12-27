@@ -73,11 +73,14 @@ priv fn run_replay_or_diff(project: str, args: Vec<str>) -> str needs { std.sys.
     }
     let settings = config.load_project(project)?
     let (db, objects) = open_record_store(project)?
-    let (program, rest) = after_dash(args)
+    let (dash_program, rest) = after_dash(args)
+    let program = if wants_port(args) { port_program(project, unit)? } else { dash_program }
+    let port_args = Vec.new()
+    let chosen = if wants_port(args) { port_args } else { rest }
     try {
         provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
             store.migrate()?
-            recorder.replay_unit(project, objects, unit, case_id, settings.task_timeout_s, settings.sandbox, settings.network_deny, program, rest)?
+            recorder.replay_unit(project, objects, unit, case_id, settings.task_timeout_s, settings.sandbox, settings.network_deny, program, chosen)?
         }
     } catch {
         core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },

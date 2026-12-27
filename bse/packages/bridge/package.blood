@@ -1,0 +1,8 @@
+Package {
+    name: "bridge"
+    version: "0.1.0"
+    caps: [.Fs, .Process, .Env]
+    deps: [
+        Dep { name: "core", caps: [] }
+    ]
+}

@@ -28,6 +28,9 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "record", right: .Execute, summary: "Record original cases for one unit" },
         Op { name: "replay", right: .Execute, summary: "Replay recorded cases against the original" },
         Op { name: "diff", right: .Execute, summary: "Compare a replay against the recorded observation" },
+        Op { name: "bridge", right: .Write, summary: "Generate a Blood port for one unit" },
+        Op { name: "build", right: .Execute, summary: "Build the generated Blood port" },
+        Op { name: "gate", right: .Execute, summary: "Replay the recorded suite against the built port" },
     ]
 }
 

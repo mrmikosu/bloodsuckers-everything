@@ -1,0 +1,15 @@
+namespace gain
+
+pub fn apply(values: Vec<f64>, factor: f64) -> Vec<f64> {
+    let out = Vec.new()
+    let i: u64 = 0
+    for value in values {
+        if i == 0 {
+            out.push(value * factor)
+        } else {
+            out.push(value)
+        }
+        i += 1
+    }
+    out
+}

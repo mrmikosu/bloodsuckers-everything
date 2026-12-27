@@ -108,6 +108,10 @@ pub fn replay_unit(project: str, objects: str, unit: str, case_id: str, timeout_
     let chosen_args = Vec.new()
     if program.is_empty() {
         chosen_args.push("driver.py")
+    } else if program == "python3" {
+        for arg in args {
+            chosen_args.push(arg.clone())
+        }
     } else {
         for arg in args {
             chosen_args.push(arg.clone())
