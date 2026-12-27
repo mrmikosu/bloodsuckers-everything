@@ -1,0 +1,38 @@
+namespace cli
+
+priv fn strip_slash(path: str) -> str {
+    if path.len() > 1 && path.ends_with("/") {
+        path[0..path.len() - 1].clone()
+    } else {
+        path.clone()
+    }
+}
+
+/// True when the path exists. An unreadable path counts as absent.
+pub fn path_exists(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        std.sys.Fs.exists(path)?
+    } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+/// Last path segment, used as the default project name.
+pub fn base_name(path: str) -> str {
+    let clean = strip_slash(path)
+    let parts = clean.split("/")
+    if parts.is_empty() {
+        "project"
+    } else {
+        let last = parts[parts.len() - 1]
+        if last.is_empty() || last == "." {
+            "project"
+        } else {
+            last.clone()
+        }
+    }
+}
+
+pub fn join(root: str, name: str) -> str {
+    std.path.join(root, name)
+}

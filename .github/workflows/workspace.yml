@@ -35,4 +35,12 @@ jobs:
           assert r['status']=='pending' and len(r['checks'])==8
           assert all(v['status']=='pass' for v in r['checks'].values())
           PY
+      - name: Fetch pinned Blood packages for the P01 probe
+        shell: bash
+        run: |
+          export PATH="$PWD/.bse-dev/blood:$PWD/.bse-dev/zword:$PATH"
+          export BLOOD_DB="$RUNNER_TEMP/bse-blood-db"
+          mkdir -p "$BLOOD_DB"
+          (cd probe/p01 && blood pkg fetch)
+          (cd bse && blood pkg fetch)
       - run: python3 -m unittest discover -s tests -v

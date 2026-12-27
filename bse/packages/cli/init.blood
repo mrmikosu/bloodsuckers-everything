@@ -1,0 +1,52 @@
+namespace cli
+
+priv fn ensure_dir(path: str) needs { std.sys.Fs } fails { core.Fault } {
+    if path_exists(path) {
+        return
+    }
+    try {
+        std.sys.Fs.make_dir_all(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "directory could not be created"),
+    }
+}
+
+priv fn write_if_missing(path: str, text: str) needs { std.sys.Fs } fails { core.Fault } {
+    if path_exists(path) {
+        return
+    }
+    try {
+        std.sys.write_text(path, text)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "file could not be written"),
+    }
+}
+
+/// Create the project layout. Existing files stay unchanged.
+pub fn init_project(path: str, dry_run: bool) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if path.is_empty() {
+        fail core.Fault.field(.InvalidInput, "PATH", "init requires a project path")
+    }
+    let name = base_name(path)
+    let yaml_path = join(path, "bse.yaml")
+    let lock_path = join(path, "bse.lock.json")
+    let original = join(path, "original")
+    let blood = join(path, "blood")
+    let private = join(path, ".bse")
+    let db = join(private, "state.sqlite")
+    if dry_run {
+        return "would initialize $path"
+    }
+    ensure_dir(path)?
+    ensure_dir(original)?
+    ensure_dir(blood)?
+    ensure_dir(private)?
+    ensure_dir(join(private, "objects"))?
+    ensure_dir(join(private, "worktrees"))?
+    ensure_dir(join(private, "checkpoints"))?
+    write_if_missing(yaml_path, config.default_yaml(name))?
+    write_if_missing(lock_path, config.default_lock())?
+    ensure_db(db)?
+    let _ = config.load_project(path)?
+    "initialized $path"
+}

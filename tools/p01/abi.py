@@ -83,7 +83,8 @@ def main() -> int:
         return 2
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        lib = tmp_path / "libp01.dylib"
+        suffix = ".dylib" if sys.platform == "darwin" else ".so"
+        lib = tmp_path / f"libp01{suffix}"
         header = PKG / "p01.h"
         build = subprocess.run(
             [
@@ -120,8 +121,7 @@ def main() -> int:
             "-o",
             str(exe),
         ]
-        if sys.platform == "darwin":
-            compile_cmd.extend(["-Wl,-rpath", str(tmp_path)])
+        compile_cmd.extend(["-Wl,-rpath", str(tmp_path)])
         compiled = subprocess.run(
             compile_cmd,
             text=True,

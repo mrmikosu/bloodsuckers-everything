@@ -1,0 +1,62 @@
+namespace config
+
+/// Default project configuration. `name` replaces the placeholder project name.
+pub fn default_yaml(name: str) -> str {
+    "schema_version: 1
+project:
+  name: $name
+  source: ./original
+  target: ./blood
+  target_language: blood
+analysis:
+  native_engine: zword
+  source_analysis: true
+  runtime_recording: true
+  sweep: on_demand
+execution:
+  mode: hybrid
+  max_workers: 4
+  local_model_slots: 1
+  max_attempts_per_task: 5
+  lease_s: 90
+  heartbeat_s: 20
+  task_timeout_s: 300
+  run_timeout_s: 7200
+  persistent_checkpoints: true
+agents:
+  provider: auto
+  model_routing: adaptive
+  independent_verifier: true
+  allowed_adapters: [manual, local]
+budget:
+  mode: strict
+  max_tokens: 500000
+  context_mode: minimal
+  cache: true
+  deduplication: true
+quality:
+  reference_match: 1.0
+  heldout_match: 1.0
+  fallback_ratio: 0.0
+  mutation_testing: true
+  fuzzing: true
+  differential_testing: true
+  allow_unresolved_obligations: false
+security:
+  sandbox: true
+  network_default: deny
+  require_authorized_inputs: true
+  cloud_export: false
+"
+}
+
+/// Lockfile written next to a newly initialized project.
+pub fn default_lock() -> str {
+    "{
+  \"schema\": \"bse/lock@1\",
+  \"blood\": \"0.0.24\",
+  \"zword\": \"0.2.5\",
+  \"config_schema\": 1
+}
+"
+}

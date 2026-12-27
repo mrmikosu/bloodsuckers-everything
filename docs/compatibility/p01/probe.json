@@ -1,22 +1,33 @@
 {
   "schema": "bse/p01-probe@1",
-  "host": {
-    "os": "macOS",
-    "version": "27.3",
-    "arch": "arm64",
-    "platform": "macos-arm64"
-  },
-  "linux_x86_64": {
-    "status": "not_executed",
-    "reason": "Kein Linux-x86-64-Host. Docker-Daemon nicht erreichbar, keine Lima-Instanz, qemu-system-x86_64 fehlt."
-  },
   "blood": {
     "version": "0.0.24",
-    "store_vintage": "e480e909",
-    "binary_sha256": "18d0656a4d78e459193b85099d68138313fe48c24ee2c2792162dc885c24fa2c",
-    "lock_archive_sha256": "092cfc0b1a1b47b59e237d0ccf419a0c39ccc57e2f88b348fea947490574fac7"
+    "store_vintage": "e480e909"
   },
   "macos_arm64": {
+    "status": "pass",
+    "binary_sha256": "18d0656a4d78e459193b85099d68138313fe48c24ee2c2792162dc885c24fa2c",
+    "lock_archive_sha256": "092cfc0b1a1b47b59e237d0ccf419a0c39ccc57e2f88b348fea947490574fac7",
+    "hello": "pass",
+    "jsonl_valid": "pass",
+    "jsonl_bad_exit": 2,
+    "file_roundtrip": "pass",
+    "process_abort": "pass",
+    "sqlite_rollback": "pass",
+    "sqlite_fts5": "pass",
+    "abi_empty": 0,
+    "abi_exact": 0,
+    "abi_small_buffer": 1,
+    "abi_replay": "same",
+    "t20_pin": "pass",
+    "t20_mismatch": "toolchain change blocked",
+    "t29_small_buffer": "pass"
+  },
+  "linux_x86_64": {
+    "status": "pass",
+    "host": "Linux 6.12.120 x86_64 glibc 2.39",
+    "binary_sha256": "d3a0e24a5fc91c127fc4adf8ea4be7aa233795ffec217e6ed886522de62c35c9",
+    "lock_archive_sha256": "e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94",
     "hello": "pass",
     "jsonl_valid": "pass",
     "jsonl_bad_exit": 2,

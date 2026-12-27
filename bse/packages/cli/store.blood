@@ -1,0 +1,28 @@
+namespace cli
+
+/// Create an empty project database if it does not already exist.
+pub fn ensure_db(path: str) -> () needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if path_exists(path) {
+        return
+    }
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(path, .{}) } {
+            sql.exec_script("CREATE TABLE bse_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO bse_meta(key, value) VALUES ('schema_version', '0');")?
+        }
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "empty project database could not be created"),
+    }
+}
+
+/// Confirm the project database opens and FTS5 is usable.
+pub fn probe_fts() -> str needs { std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+            sql.exec_script("CREATE VIRTUAL TABLE docs USING fts5(body)")?
+            let _ = sql.exec("INSERT INTO docs(body) VALUES(?)", [sql.text("probe token")])?
+            "fts5"
+        }
+    } catch {
+        _ => fail core.Fault.new(.ToolMissing, "SQLite FTS5 probe failed"),
+    }
+}

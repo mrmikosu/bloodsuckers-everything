@@ -1,0 +1,13 @@
+Package {
+    name: "cli"
+    version: "0.1.0"
+    entry: "cli.main"
+    caps: [.Fs, .Stdio, .Env, .Process, .Clock]
+    deps: [
+        Dep { name: "core", caps: [] }
+        Dep { name: "config", caps: [.Fs] }
+        Dep { name: "registry", caps: [] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}

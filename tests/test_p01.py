@@ -20,7 +20,32 @@ def blood_env(db: Path) -> dict:
     return env
 
 
+def platform_key() -> str:
+    machine = os.uname().machine.lower()
+    if sys.platform == "darwin" and machine == "arm64":
+        return "darwin-arm64"
+    if sys.platform.startswith("linux") and machine in {"x86_64", "amd64"}:
+        return "linux-x86_64"
+    if sys.platform.startswith("linux") and machine in {"aarch64", "arm64"}:
+        return "linux-arm64"
+    raise AssertionError("unsupported host")
+
+
 class P01(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not BLOOD.is_file():
+            raise unittest.SkipTest("pinned Blood compiler is not installed")
+        proc = subprocess.run(
+            [str(BLOOD), "pkg", "fetch"],
+            cwd=PKG,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        if proc.returncode != 0:
+            raise AssertionError(proc.stdout)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = Path(self.tmp.name) / "blood-db"
@@ -51,8 +76,7 @@ class P01(unittest.TestCase):
             env=blood_env(self.db),
         )
         self.assertEqual(proc.returncode, 0, proc.stdout)
-        key = "darwin-arm64" if sys.platform == "darwin" else None
-        self.assertIsNotNone(key)
+        key = platform_key()
         self.assertIn(LOCK["blood"][key]["version"].lstrip("v"), proc.stdout)
         db = Path(blood_env(self.db)["BLOOD_DB"]).resolve()
         self.assertFalse(str(db).startswith(str(ROOT.resolve())))

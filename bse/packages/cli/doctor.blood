@@ -1,0 +1,121 @@
+namespace cli
+
+pub struct Check {
+    pub id: str,
+    pub status: str,
+    pub version: str,
+    pub detail: str,
+}
+
+priv fn run_capture(program: str, args: Vec<str>) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command(program)
+    for arg in args {
+        std.sys.arg(mut cmd, arg)
+    }
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status is .Code(0) {
+            .Some(out.stdout.trim())
+        } else {
+            .None
+        }
+    } catch {
+        std.sys.IoError { .. } => .None,
+    }
+}
+
+priv fn which_tool(name: str, env_name: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var(env_name) is .Some(path) {
+        if !path.is_empty() {
+            return path
+        }
+    }
+    let local = std.path.join(".bse-dev", std.path.join(name, name))
+    if path_exists(local) {
+        return local
+    }
+    name.clone()
+}
+
+priv fn check_cmd(id: str, program: str, args: Vec<str>, required_token: str) -> Check needs { std.sys.Process } {
+    if run_capture(program, args) is .Some(text) {
+        let version = if text.is_empty() { "present" } else { text }
+        if required_token.is_empty() || version.contains(required_token) {
+            Check { id: id.clone(), status: "available", version: version.clone(), detail: program.clone() }
+        } else {
+            Check { id: id.clone(), status: "incompatible", version: version.clone(), detail: "expected $required_token" }
+        }
+    } else {
+        Check { id: id.clone(), status: "missing", version: "", detail: "$program was not found or failed" }
+    }
+}
+
+/// Host and project probes. Missing optional later adapters stay deferred.
+pub fn run_doctor(project: Option<str>) -> Vec<Check> needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let checks = Vec.new()
+    let blood = which_tool("blood", "BSE_BLOOD")
+    let zword = which_tool("zword", "BSE_ZWORD")
+    checks.push(check_cmd("blood", blood, ["--version"], "0.0.24"))
+    checks.push(check_cmd("zword", zword, ["--version"], "0.2.5"))
+    checks.push(check_cmd("git", "git", ["--version"], ""))
+    checks.push(check_cmd("clang", "clang", ["--version"], ""))
+    let fts = probe_fts()?
+    checks.push(Check { id: "sqlite", status: "available", version: fts, detail: "rollback and FTS5" })
+    if project is .Some(root) {
+        let settings = config.load_project(root)?
+        checks.push(Check { id: "config", status: "available", version: "1", detail: settings.name })
+    } else {
+        checks.push(Check { id: "config", status: "missing", version: "", detail: "no project configuration loaded" })
+    }
+    checks.push(Check { id: "isolation", status: "missing", version: "", detail: "runner isolation is due in P04" })
+    checks
+}
+
+pub fn doctor_failed(checks: Vec<Check>) -> Option<core.Fault> {
+    for check in checks {
+        if check.id == "isolation" || (check.id == "config" && check.status == "missing") {
+            continue
+        }
+        if check.status != "available" {
+            let code = if check.status == "incompatible" { core.Code.UnsupportedTarget } else { core.Code.ToolMissing }
+            return .Some(core.Fault.field(code, check.id, check.detail))
+        }
+    }
+    .None
+}
+
+pub fn render_text(checks: Vec<Check>) -> str {
+    let out = std.bytes.Bytes.new()
+    for check in checks {
+        out.push_str("${check.id} ${check.status}")
+        if !check.version.is_empty() {
+            out.push_str(" ${check.version}")
+        }
+        if !check.detail.is_empty() {
+            out.push_str(" ${check.detail}")
+        }
+        out.push_str("\n")
+    }
+    out.to_str() catch {
+        std.Malformed => "doctor output was not valid UTF-8",
+    }
+}
+
+pub fn render_json(checks: Vec<Check>) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"checks\":[")
+    let i: u64 = 0
+    for check in checks {
+        if i > 0 {
+            out.push_str(",")
+        }
+        out.push_str("{\"id\":${std.json.encode(check.id)},\"status\":${std.json.encode(check.status)},\"version\":${std.json.encode(check.version)},\"detail\":${std.json.encode(check.detail)}}")
+        i += 1
+    }
+    out.push_str("]}\n")
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => "{\"checks\":[]}\n",
+    }
+}

@@ -1,0 +1,31 @@
+namespace config
+
+test "default configuration is accepted" {
+    let settings = parse(default_yaml("gain-demo"))?
+    assert settings.name == "gain-demo"
+    assert settings.source == "./original"
+    assert settings.target == "./blood"
+}
+
+test "unknown key names the field" {
+    let text = default_yaml("gain-demo")
+    text.push("extra_flag: true\n")
+    let failed = try {
+        let _ = parse(text)?
+        false
+    } catch {
+        core.Fault { field, .. } => field == "extra_flag",
+    }
+    assert failed
+}
+
+test "heartbeat equal to half the lease is rejected" {
+    let text = default_yaml("gain-demo").replace("heartbeat_s: 20", "heartbeat_s: 45")
+    let failed = try {
+        let _ = parse(text)?
+        false
+    } catch {
+        core.Fault { field, .. } => field == "execution.heartbeat_s",
+    }
+    assert failed
+}
