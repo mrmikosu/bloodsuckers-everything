@@ -1,16 +1,17 @@
 namespace cli
 
-/// Create an empty project database if it does not already exist.
+/// Create the project database and apply schema migration 001.
 pub fn ensure_db(path: str) -> () needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
     if path_exists(path) {
         return
     }
     try {
         provide { std.sys.Clock.Live, sql.sqlite.Open(path, .{}) } {
-            sql.exec_script("CREATE TABLE bse_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO bse_meta(key, value) VALUES ('schema_version', '0');")?
+            store.migrate()?
         }
     } catch {
-        _ => fail core.Fault.new(.StoreError, "empty project database could not be created"),
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "project database could not be created"),
     }
 }
 

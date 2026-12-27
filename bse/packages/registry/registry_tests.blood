@@ -3,8 +3,10 @@ namespace registry
 test "init and doctor are registered" {
     assert find("init").is_some()
     assert find("doctor").is_some()
+    assert find("object").is_some()
     assert find("migrate").is_none()
     let help = help_text()
     assert help.contains("init")
     assert help.contains("doctor")
+    assert help.contains("object")
 }

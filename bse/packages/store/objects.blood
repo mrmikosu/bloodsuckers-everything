@@ -1,0 +1,103 @@
+namespace store
+
+priv fn hex_digest(digest: [u8; 32]) -> str fails { core.Fault } {
+    let out = std.bytes.Bytes.new()
+    for i in 0..32 {
+        out.push_hex(digest[i].to_u64(), 2, .Lower)
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => fail core.Fault.new(.StoreError, "object digest is not valid UTF-8"),
+    }
+}
+
+/// SHA-256 of the given bytes as lowercase hex.
+pub fn digest_bytes(bytes: [u8]) -> str fails { core.Fault } {
+    let hasher = std.crypto.Sha256.new()
+    hasher.update(bytes)
+    hex_digest(hasher.finish())?
+}
+
+priv fn object_path(root: str, digest: str) -> str {
+    let prefix = digest[0..2].clone()
+    std.path.join(root, std.path.join(prefix, digest))
+}
+
+priv fn publish(path: str, bytes: [u8]) -> () needs { std.sys.Fs } fails { core.Fault } {
+    let parent = try {
+        std.path.parent(path)?
+    } catch {
+        NotFound => fail core.Fault.field(.StoreError, path, "object path has no parent"),
+    }
+    try {
+        std.sys.Fs.make_dir_all(parent)?
+        std.sys.Fs.write_durable(path, bytes, .Stable)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "object could not be published"),
+    }
+}
+
+priv fn existing_matches(path: str, digest: str) -> bool needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        if !std.sys.Fs.exists(path)? {
+            return false
+        }
+        digest_bytes(std.sys.Fs.read(path)?)? == digest
+    } catch {
+        std.sys.IoError { .. } => false,
+        _ => ?,
+    }
+}
+
+/// Store bytes as an immutable object. The same content occupies one digest.
+pub fn put_bytes(objects_root: str, bytes: [u8], media_type: str) -> str needs { std.sys.Fs, sql.Db } fails { core.Fault } {
+    migrate()?
+    let digest = digest_bytes(bytes)?
+    if digest.len() != 64 {
+        fail core.Fault.new(.StoreError, "object digest could not be encoded")
+    }
+    let path = object_path(objects_root, digest)
+    if existing_matches(path, digest)? {
+        // Keep the published file. The database row is still recorded below.
+    } else {
+        publish(path, bytes)?
+        if !existing_matches(path, digest)? {
+            fail core.Fault.field(.StoreError, path, "published object does not match its digest")
+        }
+    }
+    try {
+        sql.tx_write({ mut tx => {
+            provide { sql.InTx(tx.id()) } {
+                let _ = sql.exec("INSERT OR IGNORE INTO objects(digest, size, media_type, sensitivity) VALUES(?, ?, ?, ?)", [
+                    sql.text(digest),
+                    sql.int(bytes.len().to_i64()),
+                    sql.text(media_type),
+                    sql.text("internal"),
+                ])?
+            }
+        }})?
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "object reference could not be recorded"),
+    }
+    digest
+}
+
+/// Import a file into the project object store.
+pub fn put_file(objects_root: str, path: str) -> str needs { std.sys.Fs, sql.Db } fails { core.Fault } {
+    let bytes = try {
+        std.sys.Fs.read(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "object source could not be read"),
+    }
+    put_bytes(objects_root, bytes, "application/octet-stream")?
+}
+
+/// Count stored object rows.
+pub fn object_count() -> i64 needs { sql.Db } fails { core.Fault } {
+    try {
+        sql.scalar<i64>("SELECT COUNT(*) FROM objects", [])?
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "object count could not be read"),
+    }
+}

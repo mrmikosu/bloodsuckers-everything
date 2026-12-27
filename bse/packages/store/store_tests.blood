@@ -1,0 +1,27 @@
+namespace store
+
+test "schema 001 creates object tables" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        migrate()?
+        assert schema_version()? == "1"
+        assert object_count()? == 0
+    }
+}
+
+test "reimport of the same bytes keeps one object" {
+    provide { std.sys.Host, sql.sqlite.Memory } {
+        let tmp = std.test.TempDir.new_in("/tmp", "bse-store")?
+        let root = tmp.keep()
+        let objects = std.path.join(root, "objects")
+        std.sys.Fs.make_dir_all(objects)?
+        migrate()?
+        let first = put_bytes(objects, std.bytes.of_str("same-bytes"), "text/plain")?
+        let second = put_bytes(objects, std.bytes.of_str("same-bytes"), "text/plain")?
+        assert first == second
+        assert first == digest_bytes(std.bytes.of_str("same-bytes"))?
+        assert object_count()? == 1
+        let other = put_bytes(objects, std.bytes.of_str("other-bytes"), "text/plain")?
+        assert other != first
+        assert object_count()? == 2
+    }
+}

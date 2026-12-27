@@ -1,0 +1,25 @@
+namespace cli
+
+/// Import one file into the project object store and return its digest.
+pub fn put_object(project: str, path: str) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    if project.is_empty() {
+        fail core.Fault.field(.InvalidInput, "PATH", "object put requires a project")
+    }
+    if path.is_empty() {
+        fail core.Fault.field(.InvalidInput, "FILE", "object put requires a file")
+    }
+    let db = join(join(project, ".bse"), "state.sqlite")
+    let objects = join(join(project, ".bse"), "objects")
+    if !path_exists(db) {
+        fail core.Fault.field(.StoreError, db, "project database is missing")
+    }
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            store.put_file(objects, path)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "object store could not be opened"),
+    }
+}

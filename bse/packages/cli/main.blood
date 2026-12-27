@@ -183,6 +183,17 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
             } else {
                 emit(render_text(checks))
             }
+        } else if op.name == "object" {
+            if opt.args.is_empty() || opt.args[0] != "put" {
+                fail core.Fault.field(.InvalidInput, "object", "object requires put FILE")
+            }
+            if opt.args.len() < 2 {
+                fail core.Fault.field(.InvalidInput, "FILE", "object put requires a file")
+            }
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "object put requires a project")
+            }
+            emit(put_object(project, opt.args[1])?)
         } else {
             fail core.Fault.new(.InternalError, "registered command has no handler")
         }
