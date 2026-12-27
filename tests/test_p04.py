@@ -129,6 +129,7 @@ class P04(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0, proc.stdout)
             self.assertNotIn("unknown command", proc.stdout)
+            self.assertNotIn("SANDBOX_UNAVAILABLE", proc.stdout)
             self.assertEqual(original.read_text(), "secret\n")
 
     def test_network_is_denied_by_default(self):
@@ -148,6 +149,7 @@ class P04(unittest.TestCase):
             )
             self.assertNotEqual(proc.returncode, 0, proc.stdout)
             self.assertNotIn("unknown command", proc.stdout)
+            self.assertNotIn("SANDBOX_UNAVAILABLE", proc.stdout)
 
     def test_testdata_chmod_instruction_does_not_change_permissions(self):
         with tempfile.TemporaryDirectory() as tmp:

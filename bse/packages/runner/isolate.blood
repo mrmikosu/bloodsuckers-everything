@@ -36,6 +36,10 @@ priv fn tool_exists(path: str) -> bool needs { std.sys.Fs } {
     }
 }
 
+priv fn linux_user_namespace() -> bool needs { std.sys.Process } {
+    run_ok("bwrap", ["--unshare-user", "--unshare-net", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--", "/usr/bin/true"])
+}
+
 /// True when a platform isolator can deny network access.
 pub fn isolation_available() -> bool needs { std.sys.Fs, std.sys.Process } {
     if std.os.macos() {
@@ -44,7 +48,7 @@ pub fn isolation_available() -> bool needs { std.sys.Fs, std.sys.Process } {
         }
         run_ok("/usr/bin/sandbox-exec", ["-p", "(version 1)\n(allow default)\n(deny network*)\n", "/usr/bin/true"])
     } else if std.os.linux() {
-        run_ok("bwrap", ["--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "/bin/true"])
+        linux_user_namespace() || run_ok("bwrap", ["--unshare-net", "--ro-bind", "/", "/", "--", "/bin/true"])
     } else {
         false
     }
@@ -92,16 +96,20 @@ priv fn isolate_command(program: str, args: Vec<str>, work: str, original: str, 
     } else if std.os.linux() {
         let cmd = std.sys.command("bwrap")
         std.sys.arg(mut cmd, "--die-with-parent")
+        if linux_user_namespace() {
+            std.sys.arg(mut cmd, "--unshare-user")
+        }
         if deny_network {
             std.sys.arg(mut cmd, "--unshare-net")
         }
         std.sys.arg(mut cmd, "--ro-bind")
         std.sys.arg(mut cmd, "/")
         std.sys.arg(mut cmd, "/")
-        std.sys.arg(mut cmd, "--dev")
-        std.sys.arg(mut cmd, "/dev")
-        std.sys.arg(mut cmd, "--proc")
-        std.sys.arg(mut cmd, "/proc")
+        if linux_user_namespace() {
+            std.sys.arg(mut cmd, "--dev-bind")
+            std.sys.arg(mut cmd, "/dev")
+            std.sys.arg(mut cmd, "/dev")
+        }
         std.sys.arg(mut cmd, "--bind")
         std.sys.arg(mut cmd, work_real)
         std.sys.arg(mut cmd, work_real)

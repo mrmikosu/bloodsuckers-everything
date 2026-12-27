@@ -22,7 +22,11 @@ jobs:
           python-version: '3.12'
       - name: Install Linux process isolation
         if: startsWith(matrix.os, 'ubuntu')
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.unprivileged_userns_clone=1 || true
       - name: Verify source files
         run: shasum -a 256 -c SHA256SUMS
       - name: Check host without simulating editor approval

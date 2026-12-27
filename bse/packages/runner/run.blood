@@ -7,6 +7,7 @@ pub struct Request {
     pub deny_network: bool,
     pub program: str,
     pub args: Vec<str>,
+    pub case_json: str,
 }
 
 priv fn worktree_id() -> str needs { std.sys.Clock } {
@@ -49,6 +50,13 @@ pub fn execute(req: Request) -> str needs { std.sys.Fs, std.sys.Process, std.sys
         std.sys.IoError { .. } => fail core.Fault.field(.StoreError, work, "worktree could not be created"),
     }
     copy_tree(original, work)?
+    if !req.case_json.is_empty() {
+        try {
+            std.sys.write_text(std.path.join(work, "case.json"), req.case_json)?
+        } catch {
+            std.sys.IoError { .. } => fail core.Fault.field(.StoreError, work, "case input could not be written"),
+        }
+    }
     let cmd = isolate_command(req.program, req.args, work, original, req.sandbox, req.deny_network)?
     std.sys.timeout(mut cmd, req.timeout_s * 1_000_000_000)
     try {
