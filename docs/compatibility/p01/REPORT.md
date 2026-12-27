@@ -32,9 +32,9 @@ T29: zu kleiner ABI-Puffer liefert Status 1 und die benötigte Länge; der Shim 
 
 ## Proben auf Linux x86-64
 
-Host: Linux 6.12.120 x86-64, glibc 2.39, Clang 18.1.3.
+Host: GitHub Actions `ubuntu-24.04`, Kennung `Linux-7.0.0-1020-azure-x86_64-with-glibc2.39`, Clang 18.1.3. Beleg: Lauf `52066449026`, Job `bootstrap (ubuntu-24.04)`.
 
-Dieselben Proben wie auf macOS ARM64 sind bestanden, einschließlich T20 und T29. `tools/p01/abi.py` baut die C-Bibliothek als `.so`.
+Dieselben Proben wie auf macOS ARM64 sind bestanden, einschließlich T20 und T29. `tools/p01/abi.py` baut die C-Bibliothek als `.so`. `python3 -m unittest discover -s tests -v` lief dort mit 24 Tests und `OK`.
 
 ## Nächster Schritt
 

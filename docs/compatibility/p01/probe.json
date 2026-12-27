@@ -25,7 +25,9 @@
   },
   "linux_x86_64": {
     "status": "pass",
-    "host": "Linux 6.12.120 x86_64 glibc 2.39",
+    "host": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+    "ci_run": "52066449026",
+    "ci_job": "bootstrap (ubuntu-24.04)",
     "binary_sha256": "d3a0e24a5fc91c127fc4adf8ea4be7aa233795ffec217e6ed886522de62c35c9",
     "lock_archive_sha256": "e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94",
     "hello": "pass",

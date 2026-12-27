@@ -1,6 +1,6 @@
 # P02 Projektkern
 
-Stand: Linux x86-64. Das Produkt liegt unter `bse/`, damit `probe/p01` ein eigenes Blood-Paket bleibt.
+Stand: macOS 27.3 ARM64 und Linux x86-64. Das Produkt liegt unter `bse/`, damit `probe/p01` ein eigenes Blood-Paket bleibt.
 
 ## Umfang
 
@@ -18,6 +18,8 @@ Stand: Linux x86-64. Das Produkt liegt unter `bse/`, damit `probe/p01` ein eigen
 - `execution.heartbeat_s` muss kleiner als die halbe Lease-Dauer sein
 
 `doctor` meldet die Prozessisolation als `missing`, weil der Runner erst in P04 entsteht. Das blockiert den Exitstatus nicht.
+
+Lokal auf macOS ARM64: `python3 -m unittest discover -s tests -v` mit 24 Tests und `OK`. In `bse/` liefen `blood test`, `blood check` und `blood build cli.main`; `bse --help` und `bse --version` antworteten. Dieselbe Suite lief auf GitHub Actions `ubuntu-24.04` mit 24 Tests und `OK`.
 
 ## Nächster Schritt
 
