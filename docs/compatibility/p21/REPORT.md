@@ -11,7 +11,7 @@ Stand: macOS 27.3 ARM64. Linux folgt über GitHub Actions.
 
 ## Abnahme
 
-Zuerst schlug der neue Test fehl, weil `bench` kein bekannter Befehl war. Danach: `python3 -m unittest discover -s tests -p test_p21.py -v`.
+Zuerst schlug der neue Test fehl, weil `bench` kein bekannter Befehl war. Danach: `python3 -m unittest discover -s tests -p test_p21.py -v` und die volle Suite mit 89 Tests `OK`.
 
 ## Nächster Schritt
 

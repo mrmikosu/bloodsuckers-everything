@@ -149,7 +149,7 @@ priv fn powershell_src(broken: bool) -> str {
 priv fn swift_src(broken: bool) -> str {
     let used = if broken { "1.0" } else { "factor" }
     let def = if broken { "1.0" } else { "2.0" }
-    "import Darwin\nstruct TypeError: Error {}\nfunc apply(_ values: [Double], factor: Double = $def) -> [Double] {\n  values.map { $$0 * factor }\n}\nfunc emit(_ xs: [Double]) { print(\"[\\(xs[0]),\\(xs[1])]\") }\nlet args = Array(CommandLine.arguments.dropFirst())\ndo {\n  if args.first == \"--error\" { throw TypeError() }\n  let optional = args.first == \"--optional\"\n  let off = optional ? 1 : 0\n  let a = Double(args[off])!\n  let b = Double(args[off + 1])!\n  let result: [Double]\n  if optional {\n    result = apply([a, b])\n  } else {\n    let factor = Double(args[off + 2])!\n    result = apply([a, b], factor: $used)\n  }\n  emit(result)\n} catch {\n  fputs(\"TypeError invalid_factor\\n\", stderr)\n  exit(2)\n}\n"
+    "#if canImport(Darwin)\nimport Darwin\n#elseif canImport(Glibc)\nimport Glibc\n#endif\nstruct TypeError: Error {}\nfunc apply(_ values: [Double], factor: Double = $def) -> [Double] {\n  values.map { $$0 * factor }\n}\nfunc emit(_ xs: [Double]) { print(\"[\\(xs[0]),\\(xs[1])]\") }\nlet args = Array(CommandLine.arguments.dropFirst())\ndo {\n  if args.first == \"--error\" { throw TypeError() }\n  let optional = args.first == \"--optional\"\n  let off = optional ? 1 : 0\n  let a = Double(args[off])!\n  let b = Double(args[off + 1])!\n  let result: [Double]\n  if optional {\n    result = apply([a, b])\n  } else {\n    let factor = Double(args[off + 2])!\n    result = apply([a, b], factor: $used)\n  }\n  emit(result)\n} catch {\n  fputs(\"TypeError invalid_factor\\n\", stderr)\n  exit(2)\n}\n"
 }
 
 priv fn csharp_proj() -> str {
@@ -184,7 +184,7 @@ priv fn p18_args(error: bool, optional: bool) -> Vec<str> {
     args
 }
 
-priv fn run_p18(kind: str, dir: str, error: bool, optional: bool) -> std.sys.Output needs { std.sys.Process } fails { core.Fault } {
+priv fn run_p18(kind: str, dir: str, error: bool, optional: bool) -> std.sys.Output needs { std.sys.Process, std.sys.Fs } fails { core.Fault } {
     let extra = p18_args(error, optional)
     if kind == "php" {
         let args = Vec.new()
@@ -214,11 +214,17 @@ priv fn run_p18(kind: str, dir: str, error: bool, optional: bool) -> std.sys.Out
         run_bind_out("pwsh", args, dir)?
     } else if kind == "swift" {
         let _ = run_bind("swiftc", ["gain.swift", "-o", "gain"], dir)?
+        let bin = try {
+            std.sys.Fs.resolve(std.path.join(dir, "gain"))?
+        } catch {
+            std.sys.IoError { .. } => std.path.join(dir, "gain"),
+        }
+        let _ = run_bind("/bin/chmod", ["755", bin.clone()], dir)?
         let args = Vec.new()
         for item in extra {
             args.push(item.clone())
         }
-        run_bind_out("./gain", args, dir)?
+        run_bind_out(bin, args, dir)?
     } else {
         fail core.Fault.field(.UnsupportedTarget, kind, "unknown bridge kind")
     }

@@ -93,6 +93,10 @@ class P18(unittest.TestCase):
                 )
                 self.assertNotIn("unknown", bridged.stdout.lower())
                 self.assertEqual(bridged.returncode, 0, bridged.stdout)
+                if kind == "swift":
+                    src = (project / "blood" / "gain.apply" / "bindings" / "swift" / "gain.swift").read_text()
+                    self.assertIn("Darwin", src)
+                    self.assertIn("Glibc", src)
                 checked = self.run_bse(
                     "--project",
                     str(project),
