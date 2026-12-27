@@ -1,0 +1,195 @@
+namespace cli
+
+priv fn record_hidden(project: str, objects: str, unit: str, inputs_text: str, timeout_s: u64, sandbox: bool, deny_network: bool) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db } fails { core.Fault } {
+    let count: u64 = 0
+    for line in inputs_text.lines() {
+        let trimmed = line.trim()
+        if trimmed.is_empty() {
+            continue
+        }
+        let parsed = try {
+            std.json.Value.parse(trimmed)?
+        } catch {
+            std.json.Bad { .. } => fail core.Fault.field(.InvalidInput, "inputs", "generated case is not valid JSON"),
+        }
+        let case_id = try {
+            let value = parsed.get("id")?
+            if value.as_str() is .Some(text) {
+                text.clone()
+            } else {
+                fail core.Fault.field(.InvalidInput, "id", "generated case id must be a string")
+            }
+        } catch {
+            NotFound => fail core.Fault.field(.InvalidInput, "id", "generated case id is missing"),
+            core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        }
+        let observed = runner.execute(runner.Request {
+            project: project.clone(),
+            timeout_s: timeout_s,
+            sandbox: sandbox,
+            deny_network: deny_network,
+            program: "python3",
+            args: ["driver.py"],
+            case_json: trimmed.clone(),
+        })?
+        let input_ref = store.put_bytes(objects, std.bytes.of_str(trimmed), "application/json", false)?
+        let expected_ref = store.put_bytes(objects, std.bytes.of_str(observed.trim()), "application/json", false)?
+        store.put_case_in(project, unit, case_id, input_ref, expected_ref, "hidden")?
+        count += 1
+    }
+    if count == 0 {
+        fail core.Fault.new(.Blocked, "generator produced no hidden cases")
+    }
+    "hidden ${std.text.show(count)}"
+}
+
+/// Generate and record hidden cases for one unit.
+pub fn run_fuzz(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    let seed = take_flag(args, "--seed")?
+    let cases = take_flag(args, "--cases")?
+    if unit.is_empty() || seed.is_empty() || cases.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "fuzz requires --unit, --seed and --cases")
+    }
+    let settings = config.load_project(project)?
+    let (db, objects) = open_record_store(project)?
+    let inputs = verifier.hidden_inputs(seed, cases)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            record_hidden(project, objects, unit, inputs, settings.task_timeout_s, settings.sandbox, settings.network_deny)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "fuzz could not open the project store"),
+    }
+}
+
+/// Report visible and hidden case counts without hidden expectations.
+pub fn run_cases(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "cases requires --unit ID")
+    }
+    let (db, _) = open_record_store(project)?
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            store.case_stats(unit)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "cases could not open the project store"),
+    }
+}
+
+priv fn replay_port_case(project: str, unit: str, case_id: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let args = Vec.new()
+    args.push("--unit")
+    args.push(unit.clone())
+    args.push("--case")
+    args.push(case_id.clone())
+    args.push("--port")
+    run_replay(project, args)?
+}
+
+/// Verify a unit against visible and hidden cases.
+pub fn run_verify(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "verify requires --unit ID")
+    }
+    let (db, objects) = open_record_store(project)?
+    let hidden = try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            store.list_hidden_ids(unit)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "verify could not open the project store"),
+    }
+    let _ = objects
+    let visible_args = Vec.new()
+    visible_args.push("--unit")
+    visible_args.push(unit.clone())
+    visible_args.push("--case")
+    visible_args.push("case_gain_01")
+    visible_args.push("--port")
+    let _ = run_replay(project, visible_args)?
+    if hidden.is_empty() {
+        fail core.Fault.new(.Blocked, "G4 blocked: no hidden cases")
+    }
+    for case_id in hidden {
+        try {
+            let _ = replay_port_case(project, unit, case_id)?
+        } catch {
+            core.Fault { .. } => fail core.Fault.new(.GateFailed, "G4 hidden case mismatch"),
+        }
+    }
+    "PASS $unit"
+}
+
+/// Mutate the port multiply into an add and require the suite to kill it.
+pub fn run_mutate(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Env, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "mutate requires --unit ID")
+    }
+    let path = std.path.join(bridge.port_dir(project, unit), "gain.blood")
+    let original = try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.InvalidInput, path, "port source is missing"),
+        std.Malformed => fail core.Fault.field(.InvalidInput, path, "port source is not valid UTF-8"),
+    }
+    if !original.contains("value * factor") {
+        fail core.Fault.field(.InvalidInput, path, "required multiply mutation site is missing")
+    }
+    let mutant = original.replace("value * factor", "value + factor")
+    try {
+        std.sys.write_text(path, mutant)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "mutant could not be written"),
+    }
+    let build_args = Vec.new()
+    build_args.push("--unit")
+    build_args.push(unit.clone())
+    let built = try {
+        run_build(project, build_args)?
+    } catch {
+        core.Fault { code, message, field } => {
+            try {
+                std.sys.write_text(path, original)?
+            } catch {
+                std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "original port source could not be restored"),
+            }
+            fail core.Fault { code: code, message: message, field: field }
+        },
+    }
+    let _ = built
+    let replay_args = Vec.new()
+    replay_args.push("--unit")
+    replay_args.push(unit.clone())
+    replay_args.push("--port")
+    let killed = try {
+        let _ = run_replay(project, replay_args)?
+        false
+    } catch {
+        core.Fault { .. } => true,
+    }
+    try {
+        std.sys.write_text(path, original)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "original port source could not be restored"),
+    }
+    let restore_args = Vec.new()
+    restore_args.push("--unit")
+    restore_args.push(unit.clone())
+    let _ = run_build(project, restore_args)?
+    if killed {
+        "killed $unit"
+    } else {
+        fail core.Fault.new(.GateFailed, "G6 surviving mutation")
+    }
+}

@@ -1,7 +1,7 @@
 Package {
     name: "verifier"
     version: "0.1.0"
-    caps: []
+    caps: [.Process]
     deps: [
         Dep { name: "core", caps: [] }
     ]

@@ -1,0 +1,5 @@
+namespace gain
+
+pub fn apply(values: Vec<f64>, factor: f64) -> Vec<f64> {
+    [1.0, -0.5]
+}

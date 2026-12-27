@@ -1,0 +1,36 @@
+namespace verifier
+
+priv fn gen_script() -> str {
+    "import json, sys
+seed = int(sys.argv[1])
+count = int(sys.argv[2])
+x = seed
+for i in range(count):
+    x = (1103515245 * x + 12345) % 2147483648
+    a = float((x % 7) - 3)
+    x = (1103515245 * x + 12345) % 2147483648
+    b = float((x % 5) - 2)
+    row = {'id': 'case_hidden_%02d' % i, 'unit': 'gain.apply', 'args': [[a, b], 2.0]}
+    print(json.dumps(row, separators=(',', ':')))
+"
+}
+
+/// Generate hidden gain.apply inputs from a seed.
+pub fn hidden_inputs(seed: str, count: str) -> str needs { std.sys.Process } fails { core.Fault } {
+    let cmd = std.sys.command("python3")
+    std.sys.arg(mut cmd, "-c")
+    std.sys.arg(mut cmd, gen_script())
+    std.sys.arg(mut cmd, seed)
+    std.sys.arg(mut cmd, count)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.status is .Code(0) {
+            out.stdout
+        } else {
+            fail core.Fault.new(.DriverFailed, out.stderr)
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "python3 could not generate hidden cases"),
+    }
+}

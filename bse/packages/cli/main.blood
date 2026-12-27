@@ -297,6 +297,26 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "build requires a project")
             }
             emit(run_build(project, opt.args)?)
+        } else if op.name == "fuzz" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "fuzz requires a project")
+            }
+            emit(run_fuzz(project, opt.args)?)
+        } else if op.name == "mutate" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "mutate requires a project")
+            }
+            emit(run_mutate(project, opt.args)?)
+        } else if op.name == "cases" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "cases requires a project")
+            }
+            emit(run_cases(project, opt.args)?)
+        } else if op.name == "verify" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "verify requires a project")
+            }
+            emit(run_verify(project, opt.args)?)
         } else if op.name == "gate" {
             let .Some(project) = find_project(opt.project, cwd) else {
                 fail core.Fault.field(.InvalidInput, "PATH", "gate requires a project")

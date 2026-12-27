@@ -9,7 +9,7 @@ Package {
         Dep { name: "registry", caps: [] }
         Dep { name: "store", caps: [.Fs, .Clock, .Stdio, .Env, .Process] }
         Dep { name: "runner", caps: [.Fs, .Process, .Env, .Clock] }
-        Dep { name: "verifier", caps: [] }
+        Dep { name: "verifier", caps: [.Process] }
         Dep { name: "recorder", caps: [.Fs, .Process, .Clock, .Stdio, .Env] }
         Dep { name: "bridge", caps: [.Fs, .Process, .Env] }
         Dep { name: "analyzer", caps: [.Fs, .Process, .Stdio, .Env, .Clock] }

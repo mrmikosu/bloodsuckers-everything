@@ -37,6 +37,10 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "bridge", right: .Write, summary: "Generate a Blood port for one unit" },
         Op { name: "build", right: .Execute, summary: "Build the generated Blood port" },
         Op { name: "gate", right: .Execute, summary: "Replay the recorded suite against the built port" },
+        Op { name: "fuzz", right: .Execute, summary: "Generate hidden comparison cases for one unit" },
+        Op { name: "mutate", right: .Execute, summary: "Apply a required mutant and report whether the suite kills it" },
+        Op { name: "cases", right: .Read, summary: "Report visible and hidden case counts" },
+        Op { name: "verify", right: .Execute, summary: "Verify a unit against visible and hidden cases" },
     ]
 }
 

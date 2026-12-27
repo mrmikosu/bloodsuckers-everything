@@ -49,18 +49,64 @@ priv fn ensure_project_rows(project: str, unit: str) -> (str, str) needs { std.s
 
 /// Insert or replace one recorded case.
 pub fn put_case(project: str, unit: str, case_id: str, input_ref: str, expected_ref: str) -> () needs { std.sys.Clock, sql.Db } fails { core.Fault } {
+    put_case_in(project, unit, case_id, input_ref, expected_ref, "visible")?
+}
+
+/// Insert or replace one recorded case in a named partition.
+pub fn put_case_in(project: str, unit: str, case_id: str, input_ref: str, expected_ref: str, partition: str) -> () needs { std.sys.Clock, sql.Db } fails { core.Fault } {
     let (suite_id, _) = ensure_project_rows(project, unit)?
     try {
-        let _ = sql.exec("INSERT INTO cases(id, suite_id, input_ref, expected_ref, env_ref, partition) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET input_ref = excluded.input_ref, expected_ref = excluded.expected_ref, suite_id = excluded.suite_id", [
+        let _ = sql.exec("INSERT INTO cases(id, suite_id, input_ref, expected_ref, env_ref, partition) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET input_ref = excluded.input_ref, expected_ref = excluded.expected_ref, suite_id = excluded.suite_id, partition = excluded.partition", [
             sql.text(case_id),
             sql.text(suite_id),
             sql.text(input_ref),
             sql.text(expected_ref),
             sql.text("fresh"),
-            sql.text("visible"),
+            sql.text(partition),
         ])?
     } catch {
         _ => fail core.Fault.new(.StoreError, "case could not be stored"),
+    }
+}
+
+@derive(sql.Row)
+pub struct PartRow {
+    pub id: str,
+    pub partition: str,
+}
+
+/// Count cases per partition without returning hidden expectations.
+pub fn case_stats(unit: str) -> str needs { sql.Db } fails { core.Fault } {
+    let suite_id = "suite-$unit"
+    try {
+        let rows = sql.query_as<PartRow>("SELECT id, partition FROM cases WHERE suite_id = ? ORDER BY id", [sql.text(suite_id)])?
+        let visible: u64 = 0
+        let hidden: u64 = 0
+        for row in rows {
+            if row.partition == "hidden" {
+                hidden += 1
+            } else {
+                visible += 1
+            }
+        }
+        "visible ${std.text.show(visible)}\nhidden ${std.text.show(hidden)}\n"
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "case statistics could not be read"),
+    }
+}
+
+/// Hidden case ids for one unit.
+pub fn list_hidden_ids(unit: str) -> Vec<str> needs { sql.Db } fails { core.Fault } {
+    let suite_id = "suite-$unit"
+    try {
+        let rows = sql.query_as<PartRow>("SELECT id, partition FROM cases WHERE suite_id = ? AND partition = ? ORDER BY id", [sql.text(suite_id), sql.text("hidden")])?
+        let ids = Vec.new()
+        for row in rows {
+            ids.push(row.id.clone())
+        }
+        ids
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "hidden cases could not be listed"),
     }
 }
 
