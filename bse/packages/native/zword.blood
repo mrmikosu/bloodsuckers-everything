@@ -1,0 +1,287 @@
+namespace native
+
+priv fn which_zword() -> str needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("BSE_ZWORD") is .Some(path) {
+        if !path.is_empty() {
+            return path
+        }
+    }
+    if std.sys.Fs.exists(".bse-dev/zword/zword") catch {
+        std.sys.IoError { .. } => false,
+    } {
+        try {
+            std.sys.Fs.resolve(".bse-dev/zword/zword")?
+        } catch {
+            std.sys.IoError { .. } => ".bse-dev/zword/zword",
+        }
+    } else {
+        "zword"
+    }
+}
+
+priv fn store_dir(project: str) -> str {
+    std.path.join(std.path.join(project, ".bse"), "zstore")
+}
+
+priv fn chmod_private(path: str) -> () needs { std.sys.Process } fails { core.Fault } {
+    let cmd = std.sys.command("chmod")
+    std.sys.arg(mut cmd, "700")
+    std.sys.arg(mut cmd, path)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if !(out.status is .Code(0)) {
+            fail core.Fault.field(.StoreError, path, "zword store could not be made private")
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "chmod could not be started"),
+    }
+}
+
+priv fn ensure_store(project: str) -> str needs { std.sys.Fs, std.sys.Process } fails { core.Fault } {
+    let store = store_dir(project)
+    try {
+        std.sys.Fs.make_dir_all(store)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, store, "zword store could not be created"),
+    }
+    chmod_private(store)?
+    store
+}
+
+priv fn run_zword(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { core.Fault } {
+    let store = ensure_store(project)?
+    let cmd = std.sys.command(which_zword())
+    for arg in args {
+        std.sys.arg(mut cmd, arg)
+    }
+    std.sys.arg(mut cmd, "--store")
+    std.sys.arg(mut cmd, store)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        let text = std.bytes.Bytes.new()
+        text.push_str(out.stdout)
+        text.push_str(out.stderr)
+        let combined = text.to_str() catch {
+            std.Malformed => out.stdout.clone(),
+        }
+        if out.status is .Code(0) {
+            out.stdout.trim()
+        } else {
+            fail core.Fault.new(.InvalidInput, combined.trim())
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.new(.ToolMissing, "zword could not be started"),
+    }
+}
+
+priv fn json_str(doc: std.json.Value, key: str) -> str fails { core.Fault } {
+    try {
+        let field = doc.get(key)?
+        if field.as_str() is .Some(text) {
+            text.clone()
+        } else {
+            fail core.Fault.field(.InvalidInput, key, "zword field must be a string")
+        }
+    } catch {
+        NotFound => fail core.Fault.field(.InvalidInput, key, "zword field is missing"),
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+    }
+}
+
+priv fn json_u64(doc: std.json.Value, key: str) -> u64 fails { core.Fault } {
+    try {
+        let field = doc.get(key)?
+        if field.as_u64() is .Some(n) {
+            n
+        } else {
+            fail core.Fault.field(.InvalidInput, key, "zword field must be an integer")
+        }
+    } catch {
+        NotFound => fail core.Fault.field(.InvalidInput, key, "zword field is missing"),
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+    }
+}
+
+priv fn parse_json(text: str) -> std.json.Value fails { core.Fault } {
+    try {
+        std.json.Value.parse(text)?
+    } catch {
+        std.json.Bad { .. } => fail core.Fault.new(.InvalidInput, "zword output is not valid JSON"),
+    }
+}
+
+priv fn sweep_state_path(project: str) -> str {
+    std.path.join(std.path.join(project, ".bse"), "native-sweep.json")
+}
+
+priv fn save_sweep(project: str, binary_id: str, sweep_id: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        std.sys.write_text(sweep_state_path(project), "{\"binary_id\":\"$binary_id\",\"sweep_id\":\"$sweep_id\"}")?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.new(.StoreError, "native sweep state could not be written"),
+    }
+}
+
+priv fn load_sweep(project: str) -> (str, str) needs { std.sys.Fs } fails { core.Fault } {
+    let text = try {
+        std.sys.Fs.read_text(sweep_state_path(project))?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.new(.Blocked, "no native sweep is stored"),
+        std.Malformed => fail core.Fault.new(.StoreError, "native sweep state is not valid UTF-8"),
+    }
+    let doc = parse_json(text)?
+    (json_str(doc, "binary_id")?, json_str(doc, "sweep_id")?)
+}
+
+priv fn collect_names(project: str, binary_id: str, sweep_id: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { core.Fault } {
+    let names = Vec.new()
+    let offset: u64 = 0
+    loop {
+        let args = Vec.new()
+        args.push("sweep-page")
+        args.push("--offset")
+        args.push(std.text.show(offset))
+        args.push("--limit")
+        args.push("32")
+        args.push(binary_id.clone())
+        args.push(sweep_id.clone())
+        let page = parse_json(run_zword(project, args)?)?
+        try {
+            let entries = page.get("entries")?
+            if entries is .List(items) {
+                for i in 0..items.len() {
+                    let item = items.get(i)
+                    let candidate = item.get("candidate")?
+                    names.push(json_str(candidate, "name")?)
+                }
+            }
+            let next = page.get("next_offset")?
+            if next.is_null() {
+                break
+            }
+            if next.as_u64() is .Some(n) {
+                offset = n
+            } else {
+                break
+            }
+        } catch {
+            NotFound => break,
+            core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        }
+        if offset == 0 {
+            break
+        }
+    }
+    names
+}
+
+priv fn names_json(names: Vec<str>) -> str fails { core.Fault } {
+    let out = std.bytes.Bytes.new()
+    out.push_str("[")
+    let i: u64 = 0
+    for name in names {
+        if i > 0 {
+            out.push_str(",")
+        }
+        out.push_str("\"$name\"")
+        i += 1
+    }
+    out.push_str("]")
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => fail core.Fault.new(.StoreError, "native name list is not valid UTF-8"),
+    }
+}
+
+/// Look up one native symbol in a local executable.
+pub fn lookup(project: str, path: str, name: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { core.Fault } {
+    if path.is_empty() || name.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--name", "native lookup requires --path and --name")
+    }
+    let args = Vec.new()
+    args.push("find-function")
+    args.push(path.clone())
+    args.push(name.clone())
+    run_zword(project, args)?
+}
+
+/// Decompile one known native function to text.
+pub fn inspect(project: str, path: str, name: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { core.Fault } {
+    if path.is_empty() || name.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--name", "native inspect requires --path and --name")
+    }
+    let args = Vec.new()
+    args.push("decompile")
+    args.push(path.clone())
+    args.push(name.clone())
+    args.push("--text")
+    run_zword(project, args)?
+}
+
+/// Prepare or resume a durable sweep. A positive limit leaves a gap when work remains.
+pub fn sweep(project: str, path: str, limit: u64, resume: bool) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { core.Fault } {
+    let binary_id = ""
+    let sweep_id = ""
+    if resume {
+        let loaded = load_sweep(project)?
+        binary_id = loaded.0
+        sweep_id = loaded.1
+    } else {
+        if path.is_empty() {
+            fail core.Fault.field(.InvalidInput, "--path", "native sweep requires --path")
+        }
+        let prep_args = Vec.new()
+        prep_args.push("sweep-prepare")
+        prep_args.push(path.clone())
+        let prep = parse_json(run_zword(project, prep_args)?)?
+        binary_id = json_str(prep, "binary_id")?
+        sweep_id = json_str(prep, "sweep_id")?
+        save_sweep(project, binary_id, sweep_id)?
+    }
+    let batch = if limit == 0 { 32 } else { limit }
+    let pending: u64 = 1
+    while pending > 0 {
+        let run_args = Vec.new()
+        run_args.push("sweep-run")
+        run_args.push("--max-candidates")
+        run_args.push(std.text.show(batch))
+        run_args.push(binary_id.clone())
+        run_args.push(sweep_id.clone())
+        let progress = parse_json(run_zword(project, run_args)?)?
+        pending = json_u64(progress, "pending")?
+        if limit > 0 {
+            break
+        }
+    }
+    let names = collect_names(project, binary_id, sweep_id)?
+    let gap = if pending > 0 { "\"gap\":\"pending sweep remains\"," } else { "" }
+    "{\"binary_id\":\"$binary_id\",\"sweep_id\":\"$sweep_id\",\"pending\":${std.text.show(pending)},$gap\"names\":${names_json(names)?}}"
+}
+
+/// Page stored sweep results. An invalid cursor fails without returning foreign rows.
+pub fn page(project: str, path: str, sweep_id: str, offset: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { core.Fault } {
+    let loaded = load_sweep(project)?
+    let binary_id = loaded.0
+    let stored = loaded.1
+    let chosen = if sweep_id.is_empty() { stored.clone() } else { sweep_id.clone() }
+    if chosen != stored {
+        fail core.Fault.field(.InvalidInput, "--sweep", "invalid or stale result cursor")
+    }
+    let _ = path
+    let args = Vec.new()
+    args.push("sweep-page")
+    args.push("--offset")
+    args.push(if offset.is_empty() { "0" } else { offset.clone() })
+    args.push("--limit")
+    args.push("32")
+    args.push(binary_id)
+    args.push(chosen)
+    try {
+        run_zword(project, args)?
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault.field(.InvalidInput, "--offset", "invalid or stale result cursor"),
+    }
+}

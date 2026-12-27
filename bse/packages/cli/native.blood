@@ -1,0 +1,55 @@
+namespace cli
+
+priv fn native_flag(args: Vec<str>, name: str) -> str fails { core.Fault } {
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == name {
+            if i + 1 >= args.len() {
+                fail core.Fault.field(.InvalidInput, name, "flag requires a value")
+            }
+            return args[i + 1].clone()
+        }
+        i += 1
+    }
+    ""
+}
+
+priv fn native_has(args: Vec<str>, name: str) -> bool {
+    for arg in args {
+        if arg == name {
+            return true
+        }
+    }
+    false
+}
+
+/// Dispatch native Zword operations.
+pub fn run_native(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { core.Fault } {
+    if args.is_empty() {
+        fail core.Fault.field(.InvalidInput, "native", "native requires lookup, inspect, sweep, or page")
+    }
+    let op = args[0].clone()
+    let rest = args.slice(1, args.len())
+    if op == "lookup" {
+        native.lookup(project, native_flag(rest, "--path")?, native_flag(rest, "--name")?)?
+    } else if op == "inspect" {
+        native.inspect(project, native_flag(rest, "--path")?, native_flag(rest, "--name")?)?
+    } else if op == "sweep" {
+        let limit_text = native_flag(rest, "--limit")?
+        let limit = if limit_text.is_empty() {
+            0
+        } else {
+            try {
+                std.num.parse_u64(limit_text)?
+            } catch {
+                std.Malformed => fail core.Fault.field(.InvalidInput, "--limit", "must be an integer"),
+                std.Overflow => fail core.Fault.field(.InvalidInput, "--limit", "must be an integer"),
+            }
+        }
+        native.sweep(project, native_flag(rest, "--path")?, limit, native_has(rest, "--resume"))?
+    } else if op == "page" {
+        native.page(project, native_flag(rest, "--path")?, native_flag(rest, "--sweep")?, native_flag(rest, "--offset")?)?
+    } else {
+        fail core.Fault.field(.InvalidInput, op, "unknown native operation")
+    }
+}

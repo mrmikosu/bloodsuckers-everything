@@ -20,6 +20,7 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "init", right: .Admin, summary: "Create a project workspace without overwriting existing files" },
         Op { name: "doctor", right: .Admin, summary: "Probe the runtime, toolchain, and project configuration" },
         Op { name: "analyze", right: .Write, summary: "Inventory Python sources and persist the project graph" },
+        Op { name: "native", right: .Read, summary: "Look up, inspect, sweep, or page a local native artifact with Zword" },
         Op { name: "plan", right: .Write, summary: "Print condensed migration units in stable order" },
         Op { name: "profile", right: .Execute, summary: "Measure one isolated original run" },
         Op { name: "worth-it", right: .Execute, summary: "Report the speedup bound or unknown without measurements" },
