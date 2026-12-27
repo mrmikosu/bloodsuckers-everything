@@ -20,6 +20,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install Linux process isolation
+        if: startsWith(matrix.os, 'ubuntu')
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Verify source files
         run: shasum -a 256 -c SHA256SUMS
       - name: Check host without simulating editor approval

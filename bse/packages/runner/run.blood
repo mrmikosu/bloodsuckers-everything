@@ -1,0 +1,74 @@
+namespace runner
+
+pub struct Request {
+    pub project: str,
+    pub timeout_s: u64,
+    pub sandbox: bool,
+    pub deny_network: bool,
+    pub program: str,
+    pub args: Vec<str>,
+}
+
+priv fn worktree_id() -> str needs { std.sys.Clock } {
+    let pid = std.os.current_pid()
+    let now = std.sys.Clock.now()
+    "run-${std.text.show(pid)}-${std.text.show(now)}"
+}
+
+priv fn combined(out: std.sys.Output) -> str {
+    let text = std.bytes.Bytes.new()
+    text.push_str(out.stdout)
+    text.push_str(out.stderr)
+    text.to_str() catch {
+        std.Malformed => out.stdout.clone(),
+    }
+}
+
+/// Copy `original/` into a worktree and run the program under isolation.
+pub fn execute(req: Request) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { core.Fault } {
+    if req.program.is_empty() {
+        fail core.Fault.field(.InvalidInput, "PROGRAM", "exec requires a program after --")
+    }
+    if req.timeout_s == 0 {
+        fail core.Fault.field(.InvalidInput, "--timeout", "must be a positive integer")
+    }
+    let original = std.path.join(req.project, "original")
+    try {
+        if !std.sys.Fs.exists(original)? {
+            fail core.Fault.field(.InvalidInput, original, "project original directory is missing")
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, original, "project original directory could not be inspected"),
+    }
+    let work_root = std.path.join(std.path.join(req.project, ".bse"), "worktrees")
+    let work = std.path.join(work_root, worktree_id())
+    try {
+        std.sys.Fs.make_dir_all(work)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, work, "worktree could not be created"),
+    }
+    copy_tree(original, work)?
+    let cmd = isolate_command(req.program, req.args, work, original, req.sandbox, req.deny_network)?
+    std.sys.timeout(mut cmd, req.timeout_s * 1_000_000_000)
+    try {
+        let out = std.sys.Process.run_status(cmd)?
+        if out.timed_out {
+            fail core.Fault.new(.Deadline, "process exceeded the time limit")
+        }
+        let text = combined(out)
+        if out.status is .Code(0) {
+            text
+        } else {
+            fail core.Fault.new(.DriverFailed, text)
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { kind, .. } => {
+            if kind is .TimedOut {
+                fail core.Fault.new(.Deadline, "process exceeded the time limit")
+            }
+            fail core.Fault.new(.DriverFailed, "isolated process could not be started")
+        },
+    }
+}

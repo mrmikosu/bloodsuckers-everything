@@ -1,0 +1,7 @@
+namespace runner
+
+test "platform isolation can be probed" {
+    provide { std.sys.Host } {
+        assert isolation_available()
+    }
+}

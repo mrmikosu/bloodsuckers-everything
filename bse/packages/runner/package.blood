@@ -1,0 +1,8 @@
+Package {
+    name: "runner"
+    version: "0.1.0"
+    caps: [.Fs, .Process, .Env, .Clock]
+    deps: [
+        Dep { name: "core", caps: [] }
+    ]
+}

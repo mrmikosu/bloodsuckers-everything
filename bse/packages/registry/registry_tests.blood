@@ -8,6 +8,7 @@ test "init and doctor are registered" {
     assert find("cache").is_some()
     assert find("backup").is_some()
     assert find("restore").is_some()
+    assert find("exec").is_some()
     assert find("migrate").is_none()
     let help = help_text()
     assert help.contains("init")

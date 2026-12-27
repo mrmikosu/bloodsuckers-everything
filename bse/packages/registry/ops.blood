@@ -24,6 +24,7 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "cache", right: .Write, summary: "Read or write adapter-scoped cache entries" },
         Op { name: "backup", right: .Admin, summary: "Copy the project database, objects and cache" },
         Op { name: "restore", right: .Admin, summary: "Restore the project store from a backup" },
+        Op { name: "exec", right: .Execute, summary: "Run a program on a copy of original under isolation" },
     ]
 }
 

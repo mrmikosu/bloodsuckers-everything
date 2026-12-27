@@ -32,4 +32,4 @@ Zuerst schlugen die neuen Tests fehl, weil `cache` und `backup` unbekannte Befeh
 
 ## Nächster Schritt
 
-Linux-Nachweis für Journal, T21 und Restore über CI. P04 Runner bleibt unabhängig startbar.
+Linux-Nachweis für Journal, T21 und Restore über CI. P04 Runner ist lokal umgesetzt.

@@ -72,7 +72,12 @@ pub fn run_doctor(project: Option<str>, config_path: str) -> Vec<Check> needs { 
     } else {
         checks.push(Check { id: "config", status: "missing", version: "", detail: "no project configuration loaded" })
     }
-    checks.push(Check { id: "isolation", status: "missing", version: "", detail: "runner isolation is due in P04" })
+    if runner.isolation_available() {
+        let isolator = if std.os.macos() { "sandbox-exec" } else { "bwrap" }
+        checks.push(Check { id: "isolation", status: "available", version: isolator, detail: "write and network isolation" })
+    } else {
+        checks.push(Check { id: "isolation", status: "missing", version: "", detail: "platform isolator is not available" })
+    }
     checks
 }
 

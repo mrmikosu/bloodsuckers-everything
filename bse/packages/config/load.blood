@@ -5,6 +5,9 @@ pub struct Settings {
     pub source: str,
     pub target: str,
     pub target_language: str,
+    pub task_timeout_s: u64,
+    pub sandbox: bool,
+    pub network_deny: bool,
 }
 
 priv fn fault(field: str, message: str) -> core.Fault {
@@ -210,7 +213,7 @@ pub fn parse(text: str) -> Settings fails { core.Fault } {
 
     let security = child(doc, root, "security", "security")?
     reject_unknown(doc, security, "security", ["sandbox", "network_default", "require_authorized_inputs", "cloud_export"])?
-    let _ = bool_of(doc, child(doc, security, "sandbox", "security.sandbox")?, "security.sandbox")?
+    let sandbox = bool_of(doc, child(doc, security, "sandbox", "security.sandbox")?, "security.sandbox")?
     let network = text_of(doc, child(doc, security, "network_default", "security.network_default")?, "security.network_default")?
     if network != "deny" && network != "allow" {
         fail fault("security.network_default", "must be deny or allow")
@@ -218,7 +221,15 @@ pub fn parse(text: str) -> Settings fails { core.Fault } {
     let _ = bool_of(doc, child(doc, security, "require_authorized_inputs", "security.require_authorized_inputs")?, "security.require_authorized_inputs")?
     let _ = bool_of(doc, child(doc, security, "cloud_export", "security.cloud_export")?, "security.cloud_export")?
 
-    Settings { name: name, source: source, target: target, target_language: language }
+    Settings {
+        name: name,
+        source: source,
+        target: target,
+        target_language: language,
+        task_timeout_s: task_timeout,
+        sandbox: sandbox,
+        network_deny: network == "deny",
+    }
 }
 
 /// Load and validate one configuration file.

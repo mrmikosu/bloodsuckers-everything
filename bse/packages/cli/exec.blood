@@ -1,0 +1,50 @@
+namespace cli
+
+priv fn parse_timeout(text: str) -> u64 fails { core.Fault } {
+    try {
+        let value = std.num.parse_u64(text)?
+        if value == 0 {
+            fail core.Fault.field(.InvalidInput, "--timeout", "must be a positive integer")
+        }
+        value
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.Malformed => fail core.Fault.field(.InvalidInput, "--timeout", "must be a positive integer"),
+        std.Overflow => fail core.Fault.field(.InvalidInput, "--timeout", "must be a positive integer"),
+    }
+}
+
+priv fn parse_exec(args: Vec<str>, default_timeout: u64) -> (u64, str, Vec<str>) fails { core.Fault } {
+    let timeout = default_timeout
+    let i: u64 = 0
+    if args.len() >= 2 && args[0] == "--timeout" {
+        timeout = parse_timeout(args[1])?
+        i = 2
+    }
+    if i < args.len() && args[i] == "--" {
+        i += 1
+    }
+    if i >= args.len() {
+        fail core.Fault.field(.InvalidInput, "PROGRAM", "exec requires a program")
+    }
+    let program = args[i].clone()
+    let rest = Vec.new()
+    for item in args.slice(i + 1, args.len()) {
+        rest.push(item.clone())
+    }
+    (timeout, program, rest)
+}
+
+/// Run a program on a copy of the project original tree.
+pub fn run_exec(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { core.Fault } {
+    let settings = config.load_project(project)?
+    let (timeout, program, rest) = parse_exec(args, settings.task_timeout_s)?
+    runner.execute(runner.Request {
+        project: project.clone(),
+        timeout_s: timeout,
+        sandbox: settings.sandbox,
+        deny_network: settings.network_deny,
+        program: program,
+        args: rest,
+    })?
+}

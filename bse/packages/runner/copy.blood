@@ -1,0 +1,31 @@
+namespace runner
+
+priv fn copy_file(from: str, to: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        let _ = std.sys.Fs.copy_file(from, to)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, from, "file could not be copied"),
+    }
+}
+
+/// Copy a directory tree of regular files and subdirectories.
+pub fn copy_tree(from: str, to: str) -> () needs { std.sys.Fs } fails { core.Fault } {
+    try {
+        if !std.sys.Fs.exists(from)? {
+            fail core.Fault.field(.InvalidInput, from, "source directory is missing")
+        }
+        std.sys.Fs.make_dir_all(to)?
+        for entry in std.sys.Fs.list(from)? {
+            let src = std.path.join(from, entry.name)
+            let dst = std.path.join(to, entry.name)
+            if entry.kind is .Dir {
+                copy_tree(src, dst)?
+            } else if entry.kind is .File {
+                copy_file(src, dst)?
+            }
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, from, "directory could not be copied"),
+    }
+}
