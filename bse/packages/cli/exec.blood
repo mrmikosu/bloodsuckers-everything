@@ -46,5 +46,6 @@ pub fn run_exec(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys
         deny_network: settings.network_deny,
         program: program,
         args: rest,
+        case_json: "",
     })?
 }

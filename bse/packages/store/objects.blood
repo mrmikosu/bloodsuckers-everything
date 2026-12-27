@@ -114,6 +114,20 @@ pub fn put_file(objects_root: str, path: str, crash_after_publish_flag: bool) ->
     put_bytes(objects_root, bytes, "application/octet-stream", crash_after_publish_flag)?
 }
 
+/// Read a previously published object by digest.
+pub fn read_object(objects_root: str, digest: str) -> str needs { std.sys.Fs } fails { core.Fault } {
+    if digest.len() != 64 {
+        fail core.Fault.field(.StoreError, digest, "object digest is invalid")
+    }
+    let path = object_path(objects_root, digest)
+    try {
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.StoreError, path, "object could not be read"),
+        std.Malformed => fail core.Fault.field(.StoreError, path, "object is not valid UTF-8"),
+    }
+}
+
 /// Count stored object rows.
 pub fn object_count() -> i64 needs { sql.Db } fails { core.Fault } {
     try {

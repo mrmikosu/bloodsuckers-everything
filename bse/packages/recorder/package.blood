@@ -1,0 +1,13 @@
+Package {
+    name: "recorder"
+    version: "0.1.0"
+    caps: [.Fs, .Process, .Clock, .Stdio, .Env]
+    deps: [
+        Dep { name: "core", caps: [] }
+        Dep { name: "store", caps: [.Fs, .Clock, .Stdio, .Env, .Process] }
+        Dep { name: "runner", caps: [.Fs, .Process, .Clock, .Env] }
+        Dep { name: "verifier", caps: [] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+}

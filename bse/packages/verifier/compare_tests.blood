@@ -1,0 +1,17 @@
+namespace verifier
+
+test "list mismatch names the first index" {
+    let expected = "{\"kind\":\"return\",\"value\":[1.0,-0.5],\"effects\":[]}"
+    let actual = "{\"kind\":\"return\",\"value\":[1.0,0.5],\"effects\":[]}"
+    let .Some(diff) = compare_observation(expected, actual)? else {
+        assert false
+        return
+    }
+    assert diff.path == "[1]"
+    assert diff.gate == "G3"
+}
+
+test "identical observations match" {
+    let text = "{\"kind\":\"return\",\"value\":[1.0,-0.5],\"effects\":[]}"
+    assert compare_observation(text, text)?.is_none()
+}

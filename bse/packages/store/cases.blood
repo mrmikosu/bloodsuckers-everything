@@ -1,0 +1,84 @@
+namespace store
+
+@derive(sql.Row)
+pub struct CaseRow {
+    pub id: str,
+    pub input_ref: str,
+    pub expected_ref: str,
+}
+
+priv fn ensure_project_rows(project: str, unit: str) -> (str, str) needs { std.sys.Clock, sql.Db } fails { core.Fault } {
+    let project_id = "proj"
+    let snapshot_id = "snap"
+    let suite_id = "suite-$unit"
+    let stamp = std.time.format_rfc3339(std.sys.Clock.wall())
+    try {
+        let known = sql.scalar_opt<str>("SELECT id FROM projects WHERE id = ?", [sql.text(project_id)])?
+        if known.is_none() {
+            let _ = sql.exec("INSERT INTO projects(id, root, policy_ref, created_at) VALUES(?, ?, ?, ?)", [
+                sql.text(project_id),
+                sql.text(project),
+                sql.text("default"),
+                sql.text(stamp),
+            ])?
+        }
+        let snap = sql.scalar_opt<str>("SELECT id FROM snapshots WHERE id = ?", [sql.text(snapshot_id)])?
+        if snap.is_none() {
+            let _ = sql.exec("INSERT INTO snapshots(id, project_id, tree_ref, toolchain_ref) VALUES(?, ?, ?, ?)", [
+                sql.text(snapshot_id),
+                sql.text(project_id),
+                sql.text("original"),
+                sql.text("blood-0.0.24"),
+            ])?
+        }
+        let suite = sql.scalar_opt<str>("SELECT id FROM suites WHERE id = ?", [sql.text(suite_id)])?
+        if suite.is_none() {
+            let _ = sql.exec("INSERT INTO suites(id, snapshot_id, policy_ref, generator_ref, manifest_ref) VALUES(?, ?, ?, ?, ?)", [
+                sql.text(suite_id),
+                sql.text(snapshot_id),
+                sql.text("default"),
+                sql.text("record"),
+                sql.text(unit),
+            ])?
+        }
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "suite metadata could not be stored"),
+    }
+    (suite_id, snapshot_id)
+}
+
+/// Insert or replace one recorded case.
+pub fn put_case(project: str, unit: str, case_id: str, input_ref: str, expected_ref: str) -> () needs { std.sys.Clock, sql.Db } fails { core.Fault } {
+    let (suite_id, _) = ensure_project_rows(project, unit)?
+    try {
+        let _ = sql.exec("INSERT INTO cases(id, suite_id, input_ref, expected_ref, env_ref, partition) VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET input_ref = excluded.input_ref, expected_ref = excluded.expected_ref, suite_id = excluded.suite_id", [
+            sql.text(case_id),
+            sql.text(suite_id),
+            sql.text(input_ref),
+            sql.text(expected_ref),
+            sql.text("fresh"),
+            sql.text("visible"),
+        ])?
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "case could not be stored"),
+    }
+}
+
+/// Load recorded cases for one unit.
+pub fn list_cases(unit: str) -> Vec<CaseRow> needs { sql.Db } fails { core.Fault } {
+    let suite_id = "suite-$unit"
+    try {
+        sql.query_as<CaseRow>("SELECT id, input_ref, expected_ref FROM cases WHERE suite_id = ? ORDER BY id", [sql.text(suite_id)])?
+    } catch {
+        _ => fail core.Fault.new(.StoreError, "cases could not be read"),
+    }
+}
+
+pub fn get_case(unit: str, case_id: str) -> CaseRow needs { sql.Db } fails { core.Fault } {
+    let suite_id = "suite-$unit"
+    try {
+        sql.query_one<CaseRow>("SELECT id, input_ref, expected_ref FROM cases WHERE suite_id = ? AND id = ?", [sql.text(suite_id), sql.text(case_id)])?
+    } catch {
+        _ => fail core.Fault.field(.Blocked, case_id, "required case is missing"),
+    }
+}

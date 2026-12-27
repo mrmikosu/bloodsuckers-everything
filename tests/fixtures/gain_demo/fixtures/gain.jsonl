@@ -1,0 +1,4 @@
+{"id":"case_gain_01","unit":"gain.apply","args":[[0.5,-0.25],2.0]}
+{"id":"case_gain_empty","unit":"gain.apply","args":[[],2.0]}
+{"id":"case_gain_bad","unit":"gain.apply","args":[[1.0],"x"]}
+{"id":"case_gain_file","unit":"gain.save","args":[2.0]}

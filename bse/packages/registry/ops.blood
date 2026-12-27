@@ -25,6 +25,9 @@ pub fn catalog() -> Vec<Op> {
         Op { name: "backup", right: .Admin, summary: "Copy the project database, objects and cache" },
         Op { name: "restore", right: .Admin, summary: "Restore the project store from a backup" },
         Op { name: "exec", right: .Execute, summary: "Run a program on a copy of original under isolation" },
+        Op { name: "record", right: .Execute, summary: "Record original cases for one unit" },
+        Op { name: "replay", right: .Execute, summary: "Replay recorded cases against the original" },
+        Op { name: "diff", right: .Execute, summary: "Compare a replay against the recorded observation" },
     ]
 }
 

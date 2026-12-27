@@ -1,0 +1,125 @@
+namespace verifier
+
+pub struct Diff {
+    pub path: str,
+    pub expected: str,
+    pub actual: str,
+    pub gate: str,
+}
+
+priv fn encode(value: std.json.Value) -> str {
+    std.json.encode(value)
+}
+
+priv fn mismatch(path: str, expected: std.json.Value, actual: std.json.Value, gate: str) -> Diff {
+    Diff { path: path.clone(), expected: encode(expected), actual: encode(actual), gate: gate.clone() }
+}
+
+priv fn compare_value(expected: std.json.Value, actual: std.json.Value, path: str) -> Option<Diff> {
+    if expected == actual {
+        return .None
+    }
+    if expected is .List(exp_items) && actual is .List(act_items) {
+        let n = if exp_items.len() < act_items.len() { exp_items.len() } else { act_items.len() }
+        for i in 0..n {
+            let next = "$path[${std.text.show(i)}]"
+            if compare_value(exp_items.get(i), act_items.get(i), next) is .Some(diff) {
+                return .Some(diff)
+            }
+        }
+        if exp_items.len() != act_items.len() {
+            return .Some(Diff {
+                path: path.clone(),
+                expected: std.text.show(exp_items.len()),
+                actual: std.text.show(act_items.len()),
+                gate: "G3",
+            })
+        }
+        return .None
+    }
+    .Some(mismatch(path, expected, actual, "G3"))
+}
+
+priv fn effect_writes(effect: std.json.Value) -> str {
+    try {
+        let writes = effect.get("writes")?
+        encode(writes)
+    } catch {
+        NotFound => "missing",
+    }
+}
+
+priv fn effect_path(effect: std.json.Value) -> str {
+    try {
+        let path = effect.get("path")?
+        if path is .Str(text) {
+            text.clone()
+        } else {
+            encode(path)
+        }
+    } catch {
+        NotFound => "effects",
+    }
+}
+
+priv fn compare_fields(expected: std.json.Value, actual: std.json.Value, expected_text: str, actual_text: str) -> Option<Diff> {
+    try {
+        let exp_kind = expected.get("kind")?
+        let act_kind = actual.get("kind")?
+        if exp_kind != act_kind {
+            return .Some(mismatch("kind", exp_kind, act_kind, "G3"))
+        }
+        if exp_kind is .Str(kind) && kind == "error" {
+            if expected.get("code")? != actual.get("code")? {
+                return .Some(mismatch("code", expected.get("code")?, actual.get("code")?, "G3"))
+            }
+            return .None
+        }
+        let exp_value = expected.get("value")?
+        let act_value = actual.get("value")?
+        compare_value(exp_value, act_value, "")
+    } catch {
+        NotFound => .Some(Diff { path: "value", expected: expected_text.clone(), actual: actual_text.clone(), gate: "G3" }),
+    }
+}
+
+/// Compare two driver observations. List mismatches name the first index.
+pub fn compare_observation(expected_text: str, actual_text: str) -> Option<Diff> fails { core.Fault } {
+    let expected = try {
+        std.json.Value.parse(expected_text.trim())?
+    } catch {
+        std.json.Bad { .. } => fail core.Fault.new(.DiffFailed, "expected observation is not valid JSON"),
+    }
+    let actual = try {
+        std.json.Value.parse(actual_text.trim())?
+    } catch {
+        std.json.Bad { .. } => fail core.Fault.new(.DiffFailed, "actual observation is not valid JSON"),
+    }
+    try {
+        let exp_effects = expected.get("effects")?
+        let act_effects = actual.get("effects")?
+        if exp_effects != act_effects {
+            let path = if act_effects is .List(items) && items.len() > 0 {
+                effect_path(items.get(0))
+            } else if exp_effects is .List(items) && items.len() > 0 {
+                effect_path(items.get(0))
+            } else {
+                "effects"
+            }
+            let writes = if act_effects is .List(items) && items.len() > 0 {
+                effect_writes(items.get(0))
+            } else {
+                encode(act_effects)
+            }
+            return .Some(Diff { path: path, expected: encode(exp_effects), actual: writes, gate: "G5" })
+        }
+    } catch {
+        NotFound => return compare_fields(expected, actual, expected_text, actual_text),
+    }
+    compare_fields(expected, actual, expected_text, actual_text)
+}
+
+pub fn render_diff(diff: Diff) -> str {
+    let code = if diff.gate == "G5" { "GATE_FAILED" } else { "DIFF_FAILED" }
+    "$code: ${diff.path}: expected ${diff.expected}, actual ${diff.actual}"
+}

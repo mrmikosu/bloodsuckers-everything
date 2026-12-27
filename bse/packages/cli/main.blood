@@ -242,6 +242,21 @@ priv fn parsed_main(opt: Options, cwd: str) -> u8 needs { std.sys.Env, std.sys.S
                 fail core.Fault.field(.InvalidInput, "PATH", "exec requires a project")
             }
             emit(run_exec(project, opt.args)?)
+        } else if op.name == "record" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "record requires a project")
+            }
+            emit(run_record(project, opt.args)?)
+        } else if op.name == "replay" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "replay requires a project")
+            }
+            emit(run_replay(project, opt.args)?)
+        } else if op.name == "diff" {
+            let .Some(project) = find_project(opt.project, cwd) else {
+                fail core.Fault.field(.InvalidInput, "PATH", "diff requires a project")
+            }
+            emit(run_diff(project, opt.args)?)
         } else {
             fail core.Fault.new(.InternalError, "registered command has no handler")
         }

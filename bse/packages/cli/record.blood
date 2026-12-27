@@ -1,0 +1,94 @@
+namespace cli
+
+priv fn take_flag(args: Vec<str>, name: str) -> str fails { core.Fault } {
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == name {
+            if i + 1 >= args.len() {
+                fail core.Fault.field(.InvalidInput, name, "flag requires a value")
+            }
+            return args[i + 1].clone()
+        }
+        i += 1
+    }
+    ""
+}
+
+priv fn after_dash(args: Vec<str>) -> (str, Vec<str>) {
+    let i: u64 = 0
+    while i < args.len() {
+        if args[i] == "--" {
+            if i + 1 >= args.len() {
+                return ("", [])
+            }
+            let rest = Vec.new()
+            for item in args.slice(i + 2, args.len()) {
+                rest.push(item.clone())
+            }
+            return (args[i + 1].clone(), rest)
+        }
+        i += 1
+    }
+    ("", [])
+}
+
+priv fn open_record_store(project: str) -> (str, str) needs { std.sys.Fs } fails { core.Fault } {
+    open_project_store(project)?
+}
+
+/// Record original cases for one unit.
+pub fn run_record(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    let inputs = take_flag(args, "--inputs")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "record requires --unit ID")
+    }
+    if inputs.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--inputs", "record requires --inputs FILE")
+    }
+    let settings = config.load_project(project)?
+    let (db, objects) = open_record_store(project)?
+    let text = try {
+        std.sys.Fs.read_text(inputs)?
+    } catch {
+        std.sys.IoError { .. } => fail core.Fault.field(.InvalidInput, inputs, "inputs file could not be read"),
+        std.Malformed => fail core.Fault.field(.InvalidInput, inputs, "inputs file is not valid UTF-8"),
+    }
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            recorder.record_unit(project, objects, unit, text, settings.task_timeout_s, settings.sandbox, settings.network_deny)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "recorder could not open the project store"),
+    }
+}
+
+priv fn run_replay_or_diff(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    let unit = take_flag(args, "--unit")?
+    let case_id = take_flag(args, "--case")?
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "replay requires --unit ID")
+    }
+    let settings = config.load_project(project)?
+    let (db, objects) = open_record_store(project)?
+    let (program, rest) = after_dash(args)
+    try {
+        provide { std.sys.Clock.Live, sql.sqlite.Open(db, .{}) } {
+            store.migrate()?
+            recorder.replay_unit(project, objects, unit, case_id, settings.task_timeout_s, settings.sandbox, settings.network_deny, program, rest)?
+        }
+    } catch {
+        core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        _ => fail core.Fault.new(.StoreError, "replay could not open the project store"),
+    }
+}
+
+pub fn run_replay(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    run_replay_or_diff(project, args)?
+}
+
+pub fn run_diff(project: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db, sql.sqlite.Sqlite } fails { core.Fault } {
+    run_replay_or_diff(project, args)?
+}

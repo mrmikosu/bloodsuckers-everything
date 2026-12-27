@@ -9,6 +9,8 @@ Package {
         Dep { name: "registry", caps: [] }
         Dep { name: "store", caps: [.Fs, .Clock, .Stdio, .Env, .Process] }
         Dep { name: "runner", caps: [.Fs, .Process, .Env, .Clock] }
+        Dep { name: "verifier", caps: [] }
+        Dep { name: "recorder", caps: [.Fs, .Process, .Clock, .Stdio, .Env] }
         Dep { name: "sql", source: .Blood, caps: [.Clock] }
         Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
     ]

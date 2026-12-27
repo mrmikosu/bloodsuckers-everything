@@ -1,0 +1,125 @@
+namespace recorder
+
+priv fn run_driver(project: str, timeout_s: u64, sandbox: bool, deny_network: bool, program: str, args: Vec<str>, case_json: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { core.Fault } {
+    runner.execute(runner.Request {
+        project: project.clone(),
+        timeout_s: timeout_s,
+        sandbox: sandbox,
+        deny_network: deny_network,
+        program: program.clone(),
+        args: args.clone(),
+        case_json: case_json.clone(),
+    })?
+}
+
+priv fn default_driver() -> (str, Vec<str>) {
+    ("python3", ["driver.py"])
+}
+
+/// Record original observations three times and persist a stable suite.
+pub fn record_unit(project: str, objects: str, unit: str, inputs_text: str, timeout_s: u64, sandbox: bool, deny_network: bool) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db } fails { core.Fault } {
+    if unit.is_empty() {
+        fail core.Fault.field(.InvalidInput, "--unit", "record requires a unit")
+    }
+    let (program, args) = default_driver()
+    let out = std.bytes.Bytes.new()
+    let count: u64 = 0
+    for line in inputs_text.lines() {
+        let trimmed = line.trim()
+        if trimmed.is_empty() {
+            continue
+        }
+        let parsed = try {
+            std.json.Value.parse(trimmed)?
+        } catch {
+            std.json.Bad { .. } => fail core.Fault.field(.InvalidInput, "inputs", "case line is not valid JSON"),
+        }
+        let case_unit = try {
+            let value = parsed.get("unit")?
+            if value is .Str(text) {
+                text.clone()
+            } else {
+                fail core.Fault.field(.InvalidInput, "unit", "case unit must be a string")
+            }
+        } catch {
+            NotFound => fail core.Fault.field(.InvalidInput, "unit", "case unit is missing"),
+            core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        }
+        if case_unit != unit {
+            continue
+        }
+        let case_id = try {
+            let value = parsed.get("id")?
+            if value is .Str(text) {
+                text.clone()
+            } else {
+                fail core.Fault.field(.InvalidInput, "id", "case id must be a string")
+            }
+        } catch {
+            NotFound => fail core.Fault.field(.InvalidInput, "id", "case id is missing"),
+            core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
+        }
+        let first = run_driver(project, timeout_s, sandbox, deny_network, program, args, trimmed)?
+        let second = run_driver(project, timeout_s, sandbox, deny_network, program, args, trimmed)?
+        let third = run_driver(project, timeout_s, sandbox, deny_network, program, args, trimmed)?
+        if first != second || second != third {
+            fail core.Fault.field(.DiffFailed, case_id, "reference capture is unstable")
+        }
+        let input_ref = store.put_bytes(objects, std.bytes.of_str(trimmed), "application/json", false)?
+        let expected_ref = store.put_bytes(objects, std.bytes.of_str(first.trim()), "application/json", false)?
+        store.put_case(project, unit, case_id, input_ref, expected_ref)?
+        out.push_str("$case_id $expected_ref\n")
+        count += 1
+    }
+    if count == 0 {
+        fail core.Fault.new(.Blocked, "no cases recorded for unit")
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => fail core.Fault.new(.StoreError, "record output is not valid UTF-8"),
+    }
+}
+
+priv fn replay_case(project: str, objects: str, unit: str, row: store.CaseRow, timeout_s: u64, sandbox: bool, deny_network: bool, program: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock } fails { core.Fault } {
+    let input = store.read_object(objects, row.input_ref)?
+    let expected = store.read_object(objects, row.expected_ref)?
+    let actual = run_driver(project, timeout_s, sandbox, deny_network, program, args, input)?
+    if verifier.compare_observation(expected, actual)? is .Some(diff) {
+        fail core.Fault.new(if diff.gate == "G5" { core.Code.GateFailed } else { core.Code.DiffFailed }, "${diff.path}: expected ${diff.expected}, actual ${diff.actual}")
+    }
+    "${row.id} ${actual.trim()}\n"
+}
+
+/// Replay recorded cases against the original or an alternate driver.
+pub fn replay_unit(project: str, objects: str, unit: str, case_id: str, timeout_s: u64, sandbox: bool, deny_network: bool, program: str, args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Clock, sql.Db } fails { core.Fault } {
+    let rows = Vec.new()
+    if case_id.is_empty() {
+        for row in store.list_cases(unit)? {
+            rows.push(row.clone())
+        }
+    } else {
+        rows.push(store.get_case(unit, case_id)?)
+    }
+    if rows.is_empty() {
+        fail core.Fault.new(.Blocked, "suite has no recorded cases")
+    }
+    let chosen_program = if program.is_empty() { "python3" } else { program.clone() }
+    let chosen_args = Vec.new()
+    if program.is_empty() {
+        chosen_args.push("driver.py")
+    } else {
+        for arg in args {
+            chosen_args.push(arg.clone())
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    for row in rows {
+        out.push_str(replay_case(project, objects, unit, row, timeout_s, sandbox, deny_network, chosen_program, chosen_args)?)
+    }
+    try {
+        out.to_str()?
+    } catch {
+        std.Malformed => fail core.Fault.new(.StoreError, "replay output is not valid UTF-8"),
+    }
+}
