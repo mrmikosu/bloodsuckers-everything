@@ -159,7 +159,7 @@ class P08(unittest.TestCase):
             self.assertEqual(resume_doc.get("pending"), 0, resume.stdout)
             names = resume_doc.get("names", [])
             self.assertEqual(len(names), len(set(names)), names)
-            self.assertIn("_bse_probe", names)
+            self.assertTrue(any("bse_probe" in name for name in names), names)
 
     def test_invalid_cursor_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:

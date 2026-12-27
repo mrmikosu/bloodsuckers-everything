@@ -154,7 +154,32 @@ priv fn collect_names(project: str, binary_id: str, sweep_id: str) -> Vec<str> n
                 for i in 0..items.len() {
                     let item = items.get(i)
                     let candidate = item.get("candidate")?
-                    names.push(json_str(candidate, "name")?)
+                    let named = false
+                    try {
+                        let field = candidate.get("name")?
+                        if field.as_str() is .Some(text) {
+                            names.push(text.clone())
+                            named = true
+                        }
+                    } catch {
+                        std.NotFound => {
+                            named = false
+                        },
+                    }
+                    if !named {
+                        try {
+                            let addr = candidate.get("address")?
+                            names.push(std.json.encode(addr))
+                            named = true
+                        } catch {
+                            std.NotFound => {
+                                named = false
+                            },
+                        }
+                    }
+                    if !named {
+                        names.push("unnamed")
+                    }
                 }
             }
             let next = page.get("next_offset")?
@@ -168,7 +193,6 @@ priv fn collect_names(project: str, binary_id: str, sweep_id: str) -> Vec<str> n
             }
         } catch {
             NotFound => break,
-            core.Fault { code, message, field } => fail core.Fault { code: code, message: message, field: field },
         }
         if offset == 0 {
             break

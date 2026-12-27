@@ -6,7 +6,7 @@ Stand: macOS 27.3 ARM64. Linux folgt über GitHub Actions.
 
 - Eigenes C-Fixture `tests/fixtures/native_probe/probe.c` mit der Referenzfunktion `bse_probe`
 - `bse native lookup|inspect|sweep|page` ruft die JSON-CLI von Zword auf
-- Lookup findet `_bse_probe`, die erfundene Suche bleibt leer
+- Lookup findet `bse_probe` (Mach-O: `_bse_probe`), die erfundene Suche bleibt leer
 - Inspect liefert die Referenz `a + 13` als `0xd`
 - T02: ein begrenzter Sweep lässt eine offene Lücke, Resume setzt ohne doppelte Namen fort
 - T27: ein ungültiger Sweep-Cursor scheitert ohne fremde Treffer
