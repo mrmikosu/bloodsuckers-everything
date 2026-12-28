@@ -113,6 +113,7 @@ class P22(unittest.TestCase):
             self.assertTrue(payload["gaps"])
             joined = " ".join(payload["gaps"]).lower()
             self.assertTrue("parity" in joined or "parität" in joined or "paritaet" in joined)
+            self.assertNotIn("cancelled", joined)
             self.assertFalse((project / "original").exists())
             self.assertEqual(source, (FIXTURE / "original" / "main.py").read_bytes())
 
